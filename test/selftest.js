@@ -64,6 +64,8 @@ assert.equal(normalizeTvSymbol('ES1!'), 'ES=F');
 assert.equal(normalizeTvSymbol('FX:EURUSD'), 'EURUSD=X');
 assert.equal(normalizeTvSymbol('OANDA:GBPUSD'), 'GBPUSD=X');
 assert.equal(normalizeTvSymbol('COMEX:GC1!'), 'GC=F');
+assert.equal(normalizeTvSymbol('MNQ1!'), 'NQ=F');
+assert.equal(normalizeTvSymbol('CME_MINI:MES1!'), 'ES=F');
 assert.equal(normalizeTvSymbol('AAPL'), null);
 assert.equal(normalizeTvInterval('60'), '1h');
 assert.equal(normalizeTvInterval('240'), '4h');

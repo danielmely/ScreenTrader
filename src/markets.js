@@ -37,12 +37,17 @@ export const TIMEFRAMES = {
 
 export const bySymbol = new Map(MARKETS.map((m) => [m.symbol, m]));
 
+// Micro contracts track the same price as their E-mini / full-size contract, so they map to that data.
+const MICRO_ALIASES = { MNQ: 'NQ=F', MES: 'ES=F', MYM: 'YM=F', M2K: 'RTY=F', MGC: 'GC=F', MCL: 'CL=F', SIL: 'SI=F' };
+
 // TradingView ticker (e.g. "CME_MINI:ES1!", "FX:EURUSD", "ES1!", "EURUSD") -> our symbol, or null.
 export function normalizeTvSymbol(raw) {
   if (!raw) return null;
   let s = String(raw).toUpperCase().trim();
   if (s.includes(':')) s = s.split(':').pop();
   s = s.replace(/\s+/g, '');
+  const micro = s.replace(/1!$/, '');
+  if (MICRO_ALIASES[micro] && (s === micro || s === micro + '1!')) return MICRO_ALIASES[micro];
   for (const m of MARKETS) {
     const tvTicker = m.tv.split(':').pop().toUpperCase();
     if (s === tvTicker) return m.symbol;
