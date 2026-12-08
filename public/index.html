@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>ScreenTrader</title>
+<style>
+  :root { --bg:#0b0f14; --card:#131a22; --line:#223040; --txt:#e6edf3; --mut:#8b9bab; --acc:#4cc9f0; --up:#2ecc71; --dn:#ff5d5d; --warn:#f5b942; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; padding:0 0 60px; }
+  header { padding:14px 16px 6px; display:flex; align-items:baseline; justify-content:space-between; }
+  h1 { font-size:20px; margin:0; letter-spacing:.3px; }
+  h1 span { color:var(--acc); }
+  .sub { color:var(--mut); font-size:12px; }
+  main { padding:0 12px; max-width:760px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:10px 0; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.8px; color:var(--mut); margin:0 0 10px; font-weight:600; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .chip { border:1px solid var(--line); background:#0f151c; color:var(--mut); border-radius:999px; padding:6px 11px; font-size:13px; cursor:pointer; user-select:none; }
+  .chip.on { border-color:var(--acc); color:var(--txt); background:#10303b; }
+  .grp { font-size:11px; color:var(--mut); margin:8px 0 4px; text-transform:uppercase; letter-spacing:.6px; }
+  button.main { width:100%; background:var(--acc); color:#04141a; border:0; border-radius:12px; padding:13px; font-size:16px; font-weight:700; margin-top:6px; }
+  button.main:disabled { opacity:.5; }
+  button.sm { background:#0f151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; }
+  .banner { background:#3a2a05; border:1px solid var(--warn); color:var(--warn); border-radius:10px; padding:8px 12px; font-size:13px; margin:10px 0; }
+  .err { color:var(--dn); font-size:12px; }
+  .row { display:flex; justify-content:space-between; gap:10px; align-items:center; }
+  .badge { display:inline-block; padding:3px 9px; border-radius:6px; font-size:12px; font-weight:700; }
+  .long { background:#12331f; color:var(--up); } .short { background:#3a1717; color:var(--dn); }
+  .st-w { background:#3a2a05; color:var(--warn); } .st-c { background:#0f3a2a; color:var(--up); }
+  .big { font-size:20px; font-weight:700; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:12px 0; }
+  .kv { background:#0f151c; border:1px solid var(--line); border-radius:10px; padding:8px; text-align:center; }
+  .kv b { display:block; font-size:16px; } .kv span { font-size:11px; color:var(--mut); text-transform:uppercase; }
+  .signal { border:1px dashed var(--warn); border-radius:12px; padding:10px 12px; margin:10px 0; background:#1a1608; }
+  .signal.done { border-color:var(--up); background:#0b1f17; }
+  .signal h3 { margin:0 0 4px; font-size:13px; color:var(--warn); text-transform:uppercase; letter-spacing:.6px; }
+  .signal.done h3 { color:var(--up); }
+  .cd { font-variant-numeric:tabular-nums; font-weight:700; }
+  ul { margin:6px 0 0; padding-left:18px; } li { margin:2px 0; }
+  .mut { color:var(--mut); } .small { font-size:12px; }
+  .odds { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .odds div { background:#0f151c; border:1px solid var(--line); border-radius:10px; padding:8px; }
+  .odds b { font-size:17px; }
+  .list-item { display:flex; justify-content:space-between; align-items:center; padding:10px 4px; border-top:1px solid var(--line); cursor:pointer; }
+  .list-item:first-of-type { border-top:0; }
+  #tv_chart { height:380px; border-radius:10px; overflow:hidden; }
+  code, pre { background:#0a0f14; border:1px solid var(--line); border-radius:8px; padding:8px; display:block; overflow-x:auto; font-size:12px; white-space:pre-wrap; word-break:break-all; }
+  input[type=number] { width:90px; background:#0f151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px; font-size:14px; }
+  .actions { display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  .win { color:var(--up); } .loss { color:var(--dn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Screen<span>Trader</span></h1>
+  <div class="sub" id="status">ready</div>
+</header>
+<main>
+  <div id="banner"></div>
+
+  <section class="card">
+    <h2>Markets</h2>
+    <div id="markets"></div>
+    <h2 style="margin-top:12px">Timeframes</h2>
+    <div class="chips" id="tfs"></div>
+    <button class="main" id="scanBtn">Scan now</button>
+    <div class="row small mut" style="margin-top:8px">
+      <label><input type="checkbox" id="auto"> Auto-scan every minute</label>
+      <span id="scanInfo"></span>
+    </div>
+    <div id="errors" class="err"></div>
+  </section>
+
+  <section class="card" id="bestCard" hidden></section>
+
+  <section class="card" id="chartCard" hidden>
+    <h2>Chart</h2>
+    <div id="tv_chart"></div>
+  </section>
+
+  <section class="card" id="otherCard" hidden>
+    <h2>Other setups</h2>
+    <div id="others"></div>
+  </section>
+
+  <section class="card">
+    <h2>Paper trades</h2>
+    <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
+  </section>
+
+  <section class="card">
+    <h2>Connect TradingView</h2>
+    <div class="small mut">TradingView has no login API, so it connects through alerts. In TradingView, create an alert on any chart or indicator, turn on <b>Webhook URL</b>, and paste this URL:</div>
+    <code id="hookUrl" style="margin-top:8px"></code>
+    <div class="small mut" style="margin-top:8px">Alert message (replace the secret with the WEBHOOK_SECRET you set on the server, use "short" for sell alerts):</div>
+    <pre>{"secret":"YOUR_WEBHOOK_SECRET","symbol":"{{ticker}}","tf":"{{interval}}","side":"long","price":{{close}},"note":"my indicator"}</pre>
+    <div class="small mut">When an alert agrees with a scanner setup on the same market and direction (within 90 minutes), that setup gets extra confluence. Webhooks need a paid TradingView plan.</div>
+    <div id="hookWarn" class="err" style="margin-top:6px"></div>
+    <h2 style="margin-top:14px">Recent alerts</h2>
+    <div id="alerts" class="small mut">None yet.</div>
+  </section>
+
+  <p class="small mut" style="text-align:center;padding:10px 20px">Not financial advice. Setups are pattern-based suggestions and past results do not guarantee future results. Paper trade first.</p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let cfg = null, scanData = null, selId = null, autoTimer = null;
+let selMarkets = new Set(), selTfs = new Set();
+
+const price = (x) => (Math.abs(x) >= 100 ? x.toFixed(2) : Math.abs(x) >= 10 ? x.toFixed(3) : x.toFixed(5));
+const pct = (x) => (x == null ? 'n/a' : (x * 100).toFixed(0) + '%');
+const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+function renderPickers() {
+  const groups = { futures: 'Futures', forex: 'Forex' };
+  let h = '';
+  for (const [type, label] of Object.entries(groups)) {
+    const ms = cfg.markets.filter((m) => m.type === type);
+    h += `<div class="grp">${label} <a href="#" data-all="${type}" style="color:var(--acc)">all/none</a></div><div class="chips">` +
+      ms.map((m) => `<span class="chip ${selMarkets.has(m.symbol) ? 'on' : ''}" data-m="${esc(m.symbol)}">${esc(m.name)}</span>`).join('') + '</div>';
+  }
+  $('markets').innerHTML = h;
+  $('tfs').innerHTML = cfg.timeframes.map((t) => `<span class="chip ${selTfs.has(t) ? 'on' : ''}" data-t="${t}">${t}</span>`).join('');
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-m],[data-t],[data-all],[data-pick],[data-take],[data-del]');
+  if (!el) return;
+  if (el.dataset.m) { toggle(selMarkets, el.dataset.m); store.set('markets', [...selMarkets]); renderPickers(); }
+  else if (el.dataset.t) { toggle(selTfs, el.dataset.t); store.set('tfs', [...selTfs]); renderPickers(); }
+  else if (el.dataset.all) {
+    e.preventDefault();
+    const ms = cfg.markets.filter((m) => m.type === el.dataset.all).map((m) => m.symbol);
+    const allOn = ms.every((s) => selMarkets.has(s));
+    ms.forEach((s) => (allOn ? selMarkets.delete(s) : selMarkets.add(s)));
+    store.set('markets', [...selMarkets]); renderPickers();
+  }
+  else if (el.dataset.pick) { selId = el.dataset.pick; renderBest(); window.scrollTo({ top: $('bestCard').offsetTop - 10, behavior: 'smooth' }); }
+  else if (el.dataset.take) takeTrade(el.dataset.take);
+  else if (el.dataset.del) delTrade(el.dataset.del);
+});
+function toggle(set, v) { set.has(v) ? set.delete(v) : set.add(v); }
+
+async function runScan(refresh) {
+  if (!selMarkets.size || !selTfs.size) { $('errors').textContent = 'Pick at least one market and one timeframe.'; return; }
+  $('scanBtn').disabled = true; $('status').textContent = 'scanning...'; $('errors').textContent = '';
+  try {
+    const q = new URLSearchParams({ markets: [...selMarkets].join(','), tfs: [...selTfs].join(',') });
+    if (refresh) q.set('refresh', '1');
+    scanData = await api('/api/scan?' + q);
+    if (!scanData.setups.find((s) => s.id === selId)) selId = scanData.best?.id ?? null;
+    $('scanInfo').textContent = `${scanData.jobs} charts · ${time(scanData.scannedAt)}`;
+    $('status').textContent = 'updated';
+    const bits = [];
+    if (scanData.errors.length) bits.push(`${scanData.errors.length} chart(s) failed to load: ${scanData.errors[0].error}`);
+    if (scanData.stale) bits.push(`${scanData.stale} chart(s) skipped because the market looks closed`);
+    $('errors').textContent = bits.join(' · ');
+    renderBest(); renderOthers();
+  } catch (e) { $('errors').textContent = e.message; $('status').textContent = 'error'; }
+  $('scanBtn').disabled = false;
+}
+
+function oddsBlock(s) {
+  const st = s.stats;
+  if (!st) return '<div class="small mut">No history for this setup type on this chart yet.</div>';
+  const w = st.with, wo = st.without;
+  const verdict = s.edge ? '<span class="win">Backtest supports an edge</span>' : s.sampleOk ? '<span class="loss">No backtest edge on this chart</span>' : '<span class="mut">Small sample, treat as low confidence</span>';
+  return `<div class="odds">
+    <div><span class="small mut">Setup candle only</span><br><b>${pct(wo.winRate)}</b> win <span class="small mut">· ${wo.n} trades · avg ${wo.avgR == null ? 'n/a' : wo.avgR.toFixed(2)}R</span></div>
+    <div><span class="small mut">With signal candle</span><br><b>${pct(w.winRate)}</b> win <span class="small mut">· ${w.n} trades · avg ${w.avgR == null ? 'n/a' : w.avgR.toFixed(2)}R</span></div>
+  </div>
+  <div class="small" style="margin-top:6px">${verdict}. Signal candle printed in ${pct(st.signalRate)} of past setups. Based on this chart's recent history.</div>`;
+}
+
+function renderBest() {
+  const card = $('bestCard');
+  const s = scanData?.setups.find((x) => x.id === selId);
+  if (!s) {
+    card.hidden = false;
+    card.innerHTML = '<h2>Best trade</h2><div class="mut">No setups right now across your selection. The scanner only shows a trade when a pattern, a level and a clear stop and target line up. Try more markets or timeframes, or scan again after the next candle closes.</div>';
+    $('chartCard').hidden = true; return;
+  }
+  const done = s.status === 'CONFIRMED';
+  card.hidden = false;
+  card.innerHTML = `
+    <div class="row"><h2 style="margin:0">${s.id === scanData.best?.id ? 'Best trade' : 'Selected trade'}</h2>
+      <span class="badge ${done ? 'st-c' : 'st-w'}">${done ? 'SIGNAL PRINTED' : 'WAITING FOR SIGNAL'}</span></div>
+    <div class="row" style="margin-top:8px"><div><span class="big">${esc(s.name)}</span> <span class="mut">${esc(s.tf)}</span></div>
+      <span class="badge ${s.dir}">${s.dir.toUpperCase()}</span></div>
+    <div class="small mut">${esc(s.label)} · confluence ${s.confluence}/100${s.tvAgree ? ' · TradingView agrees' : ''}</div>
+    <div class="grid3">
+      <div class="kv"><span>Entry</span><b>${price(s.entry)}</b></div>
+      <div class="kv"><span>Stop</span><b class="loss">${price(s.stop)}</b></div>
+      <div class="kv"><span>Target</span><b class="win">${price(s.target)}</b></div>
+    </div>
+    <div class="small mut" style="margin-top:-4px">Reward to risk ${s.rr.toFixed(1)} : 1${done ? '' : ' (estimate, final entry is the signal candle close)'}</div>
+    <div class="signal ${done ? 'done' : ''}">
+      <h3>${done ? 'Signal candle printed' : 'Signal candle'}</h3>
+      ${done
+        ? `<div>The confirming candle closed correctly. Entry is at its close, around <b>${price(s.entry)}</b>. Take it on the next candle open at or near that price.</div>`
+        : `<div>${esc(s.signal.text)}</div>
+           <div class="small" style="margin-top:6px">Candle closes at <b>${time(s.signal.closesAt)}</b> · <span class="cd" id="cd" data-end="${s.signal.closesAt}"></span></div>
+           <div class="small mut">If it closes any other way, skip this trade.</div>`}
+    </div>
+    ${oddsBlock(s)}
+    <h2 style="margin-top:14px">Why</h2>
+    <ul>${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+    <div class="actions">
+      ${done ? `<span class="small mut">Risk $</span><input type="number" id="risk" value="${store.get('risk', 100)}" min="1"><button class="sm" data-take="${esc(s.id)}">Take paper trade</button>` : '<span class="small mut">Paper trade unlocks when the signal candle prints.</span>'}
+    </div>`;
+  $('chartCard').hidden = false;
+  loadChart(s);
+  tickCountdown();
+}
+
+function renderOthers() {
+  const list = (scanData?.setups || []).filter((s) => s.id !== selId);
+  $('otherCard').hidden = !list.length;
+  $('others').innerHTML = list.map((s) => `
+    <div class="list-item" data-pick="${esc(s.id)}">
+      <div><b>${esc(s.name)}</b> <span class="mut">${esc(s.tf)}</span><br><span class="small mut">${esc(s.label)} · ${s.status === 'CONFIRMED' ? 'signal printed' : 'waiting'} · RR ${s.rr.toFixed(1)}</span></div>
+      <span class="badge ${s.dir}">${s.dir.toUpperCase()}</span>
+    </div>`).join('');
+}
+
+let tvLoaded = null, curChartKey = '';
+function loadChart(s) {
+  const key = s.tv + '|' + s.tvInterval;
+  if (key === curChartKey) return;
+  curChartKey = key;
+  const make = () => { $('tv_chart').innerHTML = '<div id="tvw" style="height:100%"></div>'; new TradingView.widget({ autosize: true, symbol: s.tv, interval: s.tvInterval, theme: 'dark', style: '1', locale: 'en', hide_side_toolbar: true, allow_symbol_change: false, container_id: 'tvw' }); };
+  if (window.TradingView) return make();
+  if (!tvLoaded) tvLoaded = new Promise((res, rej) => { const el = document.createElement('script'); el.src = 'https://s3.tradingview.com/tv.js'; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+  tvLoaded.then(make).catch(() => { $('tv_chart').innerHTML = '<div class="small mut" style="padding:20px">TradingView chart could not load.</div>'; });
+}
+
+function tickCountdown() {
+  const el = $('cd'); if (!el) return;
+  const ms = Number(el.dataset.end) - Date.now();
+  if (ms <= 0) { el.textContent = 'candle closing, scan again'; return; }
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  el.textContent = (h ? h + 'h ' : '') + m + 'm ' + String(r).padStart(2, '0') + 's left';
+}
+setInterval(tickCountdown, 1000);
+
+async function takeTrade(id) {
+  const riskUsd = Number($('risk')?.value) || 100;
+  store.set('risk', riskUsd);
+  try { await api('/api/paper/take', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, riskUsd }) }); loadPaper(); }
+  catch (e) { alert(e.message); }
+}
+async function delTrade(id) { await api('/api/paper/' + encodeURIComponent(id), { method: 'DELETE' }); loadPaper(); }
+
+async function loadPaper() {
+  try {
+    const t = await api('/api/paper');
+    if (!t.length) { $('paper').innerHTML = 'Nothing yet. Take a confirmed signal to start.'; return; }
+    const done = t.filter((x) => x.status !== 'open');
+    const total = done.reduce((s, x) => s + (x.pnl || 0), 0);
+    const wins = done.filter((x) => x.status === 'win').length;
+    $('paper').className = 'small';
+    $('paper').innerHTML = `<div class="mut" style="margin-bottom:6px">${done.length} closed · ${done.length ? wins + ' wins' : ''} · P&amp;L <b class="${total >= 0 ? 'win' : 'loss'}">${total >= 0 ? '+' : ''}$${total.toFixed(2)}</b></div>` +
+      t.map((x) => `<div class="list-item" style="cursor:default"><div><b>${esc(x.name)}</b> ${esc(x.tf)} <span class="badge ${x.dir}">${x.dir}</span><br><span class="mut">${esc(x.label)} · entry ${price(x.entry)}</span></div>
+        <div style="text-align:right"><b class="${x.status === 'win' ? 'win' : x.status === 'loss' ? 'loss' : ''}">${x.status === 'open' ? 'open' : (x.pnl >= 0 ? '+' : '') + '$' + x.pnl.toFixed(2)}</b><br><a href="#" class="mut" data-del="${esc(x.id)}">remove</a></div></div>`).join('');
+  } catch {}
+}
+
+async function loadAlerts() {
+  try {
+    const a = await api('/api/alerts');
+    if (!a.length) return;
+    $('alerts').innerHTML = a.slice(0, 8).map((x) => `<div>${time(x.at)} · ${esc(x.rawSymbol)} ${x.side ? `<span class="badge ${x.side}">${x.side}</span>` : ''} ${x.symbol ? '' : '<span class="err">(market not recognized)</span>'} <span class="mut">${esc(x.note)}</span></div>`).join('');
+  } catch {}
+}
+
+(async function init() {
+  cfg = await api('/api/config');
+  selMarkets = new Set(store.get('markets', cfg.markets.filter((m) => ['ES=F', 'NQ=F', 'GC=F', 'EURUSD=X', 'GBPUSD=X'].includes(m.symbol)).map((m) => m.symbol)));
+  selTfs = new Set(store.get('tfs', ['5m', '15m', '30m', '1h', '4h']));
+  if (cfg.demo) $('banner').innerHTML = '<div class="banner">Demo mode: prices are synthetic test data, not real markets. Set DATA_PROVIDER=yahoo for real data.</div>';
+  $('hookUrl').textContent = location.origin + cfg.webhookPath;
+  if (!cfg.webhookReady) $('hookWarn').textContent = 'Webhook is off until you set WEBHOOK_SECRET on the server.';
+  renderPickers(); loadPaper(); loadAlerts();
+  $('scanBtn').onclick = () => runScan(true);
+  $('auto').onchange = (e) => { clearInterval(autoTimer); if (e.target.checked) autoTimer = setInterval(() => runScan(false), 60000); };
+})();
+</script>
+</body>
+</html>
