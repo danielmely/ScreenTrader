@@ -1,0 +1,37 @@
+//@version=6
+// ScreenTrader Feed
+// Sends every CLOSED candle of the chart you put it on (plus EMA 20/50, ATR, RSI and ADX/DI) to your
+// ScreenTrader server through a TradingView alert. ScreenTrader then scans on your TradingView data.
+//
+// Setup (once per chart you want fed, 5m / 15m / 30m / 1h / 4h):
+//  1. Add this indicator to the chart and type your WEBHOOK_SECRET into the settings.
+//  2. Create an alert: Condition = "ScreenTrader Feed" -> "Any alert() function call".
+//  3. Notifications: turn on Webhook URL and paste  https://YOUR-APP.up.railway.app/webhook/tradingview
+//  4. Leave the message box as it is (the script writes the message itself). Trigger: once per bar close is handled by the script.
+// Webhook alerts need a paid TradingView plan.
+
+indicator("ScreenTrader Feed", overlay = true)
+
+secret  = input.string("", "Webhook secret", tooltip = "Same value as WEBHOOK_SECRET on your server")
+sendBar = input.bool(true, "Send every closed candle")
+dmiLen  = input.int(14, "ADX / DI length", minval = 1)
+
+ema20 = ta.ema(close, 20)
+ema50 = ta.ema(close, 50)
+atr14 = ta.atr(14)
+rsi14 = ta.rsi(close, 14)
+[diP, diM, adx] = ta.dmi(dmiLen, dmiLen)
+
+plot(ema20, "EMA 20", color = color.new(color.aqua, 0))
+plot(ema50, "EMA 50", color = color.new(color.orange, 0))
+
+n(x) => na(x) ? "null" : str.tostring(x, "#.########")
+
+msg = '{"secret":"' + secret + '","type":"bar","symbol":"' + syminfo.tickerid + '","tf":"' + timeframe.period +
+      '","t":' + str.tostring(math.floor(time / 1000)) +
+      ',"o":' + n(open) + ',"h":' + n(high) + ',"l":' + n(low) + ',"c":' + n(close) + ',"v":' + n(volume) +
+      ',"ema20":' + n(ema20) + ',"ema50":' + n(ema50) + ',"atr":' + n(atr14) + ',"rsi":' + n(rsi14) +
+      ',"adx":' + n(adx) + ',"diPlus":' + n(diP) + ',"diMinus":' + n(diM) + '}'
+
+if sendBar and barstate.isconfirmed and barstate.isrealtime
+    alert(msg, alert.freq_once_per_bar_close)

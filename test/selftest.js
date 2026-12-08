@@ -109,4 +109,28 @@ ok('TradingView mapping');
   ok('paper trades');
 }
 
+// 7) TradingView feed: bars merge over provider candles, bad input is rejected, snapshot is used
+{
+  const { addBar, snapshot } = await import('../src/feed.js');
+  const base = await getCandles('GC=F', '15m');
+  const last = base[base.length - 1];
+  const newT = last.t; // TradingView's version of the latest closed candle replaces the provider's
+  const r = addBar({ symbol: 'COMEX:GC1!', tf: '15', t: newT, o: 1, h: 3, l: 0.5, c: 2, v: 5, adx: 30, diPlus: 25, diMinus: 10 });
+  assert.equal(r.ok, true);
+  const merged = await getCandles('GC=F', '15m');
+  assert.equal(merged[merged.length - 1].t, newT);
+  assert.equal(merged[merged.length - 1].c, 2);
+  assert.equal(merged.length, base.length);
+  assert.equal(snapshot('GC=F', '15m').adx, 30);
+  // an older candle is replaced in place, and a candle still forming is ignored
+  addBar({ symbol: 'COMEX:GC1!', tf: '15', t: base[base.length - 5].t, o: 7, h: 8, l: 6, c: 7.5 });
+  addBar({ symbol: 'COMEX:GC1!', tf: '15', t: last.t + 900, o: 1, h: 2, l: 1, c: 1.5 });
+  const m2 = await getCandles('GC=F', '15m');
+  assert.equal(m2[m2.length - 5].c, 7.5);
+  assert.equal(m2.length, base.length);
+  assert.equal(addBar({ symbol: 'AAPL', tf: '15', t: 1, o: 1, h: 1, l: 1, c: 1 }).ok, false);
+  assert.equal(addBar({ symbol: 'COMEX:GC1!', tf: '15', t: newT, o: 1, h: 0, l: 5, c: 2 }).ok, false);
+  ok('TradingView feed merge');
+}
+
 console.log(`\n${pass} checks passed`);

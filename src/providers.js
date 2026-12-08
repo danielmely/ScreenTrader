@@ -3,6 +3,7 @@
 // "yahoo" pulls real data (unofficial endpoint, no key). "demo" generates deterministic synthetic data for testing.
 
 import { TIMEFRAMES } from './markets.js';
+import { mergeFeed } from './feed.js';
 
 const PROVIDER = (process.env.DATA_PROVIDER || 'yahoo').toLowerCase();
 export const providerName = () => PROVIDER;
@@ -19,10 +20,10 @@ export async function getCandles(symbol, tfKey, { force = false } = {}) {
   if (!tf) throw new Error(`Unknown timeframe ${tfKey}`);
   const key = `${PROVIDER}|${symbol}|${tfKey}`;
   const hit = cache.get(key);
-  if (!force && hit && Date.now() - hit.at < ttlFor(tfKey)) return hit.candles;
+  if (!force && hit && Date.now() - hit.at < ttlFor(tfKey)) return mergeFeed(symbol, tfKey, hit.candles);
   const candles = PROVIDER === 'demo' ? demoCandles(symbol, tfKey) : await yahooCandles(symbol, tfKey);
   cache.set(key, { at: Date.now(), candles });
-  return candles;
+  return mergeFeed(symbol, tfKey, candles);
 }
 
 // ---------- Yahoo ----------

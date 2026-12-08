@@ -98,6 +98,10 @@
     <pre>{"secret":"YOUR_WEBHOOK_SECRET","symbol":"{{ticker}}","tf":"{{interval}}","side":"long","price":{{close}},"note":"my indicator"}</pre>
     <div class="small mut">When an alert agrees with a scanner setup on the same market and direction (within 90 minutes), that setup gets extra confluence. Webhooks need a paid TradingView plan.</div>
     <div id="hookWarn" class="err" style="margin-top:6px"></div>
+    <h2 style="margin-top:14px">Feed your TradingView charts</h2>
+    <div class="small mut">Add the ScreenTrader Feed indicator to a chart, enter your webhook secret in its settings, then create one alert on it: Condition "ScreenTrader Feed" then "Any alert() function call", Webhook URL on, same URL as above. Every closed candle from that chart (plus ADX/DI) then flows into the scanner. Do this per chart and timeframe you want fed.</div>
+    <div class="actions"><button class="sm" id="copyPine">Copy Pine script</button><a class="small" style="color:var(--acc)" href="/ScreenTraderFeed.pine" target="_blank">View</a><span class="small mut" id="copyMsg"></span></div>
+    <div id="feedList" class="small mut" style="margin-top:8px">No charts feeding yet.</div>
     <h2 style="margin-top:14px">Recent alerts</h2>
     <div id="alerts" class="small mut">None yet.</div>
   </section>
@@ -202,7 +206,7 @@ function renderBest() {
       <span class="badge ${done ? 'st-c' : 'st-w'}">${done ? 'SIGNAL PRINTED' : 'WAITING FOR SIGNAL'}</span></div>
     <div class="row" style="margin-top:8px"><div><span class="big">${esc(s.name)}</span> <span class="mut">${esc(s.tf)}</span></div>
       <span class="badge ${s.dir}">${s.dir.toUpperCase()}</span></div>
-    <div class="small mut">${esc(s.label)} · confluence ${s.confluence}/100${s.tvAgree ? ' · TradingView agrees' : ''}</div>
+    <div class="small mut">${esc(s.label)} · confluence ${s.confluence}/100${s.tvAgree ? ' · TradingView agrees' : ''}${s.tvFeed ? ' · your TV chart feeding' : ''}</div>
     <div class="grid3">
       <div class="kv"><span>Entry</span><b>${price(s.entry)}</b></div>
       <div class="kv"><span>Stop</span><b class="loss">${price(s.stop)}</b></div>
@@ -288,6 +292,17 @@ async function loadAlerts() {
   } catch {}
 }
 
+async function loadFeed() {
+  try {
+    const f = await api('/api/feed');
+    if (!f.length) return;
+    $('feedList').innerHTML = f.slice(0, 12).map((x) => `<div>${esc(x.symbol)} ${esc(x.tf)} · ${x.bars} candles · last ${time(x.lastBar)}</div>`).join('');
+  } catch {}
+}
+$('copyPine').onclick = async () => {
+  try { const t = await (await fetch('/ScreenTraderFeed.pine')).text(); await navigator.clipboard.writeText(t); $('copyMsg').textContent = 'Copied. Paste it in the Pine Editor.'; }
+  catch { $('copyMsg').textContent = 'Could not copy, use View.'; }
+};
 (async function init() {
   cfg = await api('/api/config');
   selMarkets = new Set(store.get('markets', cfg.markets.filter((m) => ['ES=F', 'NQ=F', 'GC=F', 'EURUSD=X', 'GBPUSD=X'].includes(m.symbol)).map((m) => m.symbol)));
@@ -295,7 +310,7 @@ async function loadAlerts() {
   if (cfg.demo) $('banner').innerHTML = '<div class="banner">Demo mode: prices are synthetic test data, not real markets. Set DATA_PROVIDER=yahoo for real data.</div>';
   $('hookUrl').textContent = location.origin + cfg.webhookPath;
   if (!cfg.webhookReady) $('hookWarn').textContent = 'Webhook is off until you set WEBHOOK_SECRET on the server.';
-  renderPickers(); loadPaper(); loadAlerts();
+  renderPickers(); loadPaper(); loadAlerts(); loadFeed();
   $('scanBtn').onclick = () => runScan(true);
   $('auto').onchange = (e) => { clearInterval(autoTimer); if (e.target.checked) autoTimer = setInterval(() => runScan(false), 60000); };
 })();

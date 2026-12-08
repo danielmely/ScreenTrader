@@ -6,6 +6,7 @@ import { MARKETS, TIMEFRAMES } from './src/markets.js';
 import { providerName } from './src/providers.js';
 import { scan } from './src/scanner.js';
 import { addAlert, listAlerts } from './src/tv.js';
+import { addBar, feedStatus } from './src/feed.js';
 import { take, resolveAll, remove } from './src/paper.js';
 import { sendTelegram, telegramEnabled, formatSetup } from './src/telegram.js';
 
@@ -62,11 +63,16 @@ app.post('/webhook/tradingview', (req, res) => {
   body = body && typeof body === 'object' ? body : {};
   const given = body.secret ?? req.query.secret ?? req.get('x-webhook-secret') ?? '';
   if (!safeEqual(given, WEBHOOK_SECRET)) return res.status(401).json({ error: 'Bad secret' });
+  if (body.type === 'bar') {
+    const r = addBar(body);
+    return res.status(r.ok ? 200 : 422).json(r);
+  }
   const alert = addAlert(body);
   res.json({ ok: true, matched: !!alert.symbol, side: alert.side });
 });
 
 app.get('/api/alerts', (_req, res) => res.json(listAlerts()));
+app.get('/api/feed', (_req, res) => res.json(feedStatus()));
 
 app.get('/api/paper', async (_req, res) => {
   res.json(await resolveAll());

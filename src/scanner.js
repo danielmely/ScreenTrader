@@ -5,6 +5,7 @@ import { computeIndicators, findPivots } from './indicators.js';
 import { makeCtx, detect, signalPrinted, signalText } from './setups.js';
 import { backtest } from './backtest.js';
 import { recentAgree } from './tv.js';
+import { snapshot } from './feed.js';
 
 const SHRINK = 10; // pseudo-trades of "zero edge" mixed into every estimate so small samples don't look great
 const MIN_SAMPLE = 10;
@@ -47,8 +48,12 @@ export async function analyze(market, tfKey, { force = false } = {}) {
     const finalize = (s, status) => {
       const st = statsFor(stats, s.type);
       const tvHit = recentAgree(market.symbol, s.dir);
-      const confluence = Math.min(100, s.confluence + (tvHit ? 15 : 0));
-      const reasons = tvHit ? [...s.reasons, `TradingView alert agrees${tvHit.note ? ` (${tvHit.note})` : ''}`] : s.reasons;
+      const snap = snapshot(market.symbol, tfKey);
+      const adxOk = !!snap && snap.adx >= 25 && (s.dir === 'long' ? snap.diPlus > snap.diMinus : snap.diMinus > snap.diPlus);
+      const confluence = Math.min(100, s.confluence + (tvHit ? 15 : 0) + (adxOk ? 8 : 0));
+      const reasons = [...s.reasons];
+      if (tvHit) reasons.push(`TradingView alert agrees${tvHit.note ? ` (${tvHit.note})` : ''}`);
+      if (adxOk) reasons.push(`ADX ${snap.adx.toFixed(0)} with ${s.dir === 'long' ? '+DI above -DI' : '-DI above +DI'} (from your TradingView chart)`);
       const ev = st ? st.evWith : 0;
       const sampleOk = !!st && st.with.n >= MIN_SAMPLE;
       const id = `${market.symbol}|${tfKey}|${s.type}|${s.dir}|${s.barTime}`;
@@ -56,7 +61,7 @@ export async function analyze(market, tfKey, { force = false } = {}) {
         id, symbol: market.symbol, name: market.name, mkType: market.type, tv: market.tv, tf: tfKey, tvInterval: tf.tv,
         status, type: s.type, label: s.label, dir: s.dir, barTime: s.barTime,
         entry: s.entry, stop: s.stop, target: s.target, rr: s.rr, trigger: s.trigger,
-        confluence, reasons, tvAgree: !!tvHit, lastClose: c[n - 1].c,
+        confluence, reasons, tvAgree: !!tvHit, tvFeed: !!snap, lastClose: c[n - 1].c,
         signal: {
           text: signalText(s),
           opensAt: (s.barTime + tf.sec) * 1000,
