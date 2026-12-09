@@ -226,7 +226,7 @@ function renderBest() {
   const s = scanData?.setups.find((x) => x.id === selId);
   if (!s) {
     card.hidden = false;
-    card.innerHTML = '<h2>Best trade</h2><div class="mut">No setups right now across your selection. The scanner only shows a trade when a pattern, a level and a clear stop and target line up. Try more markets or timeframes, or scan again after the next candle closes.</div>';
+    card.innerHTML = `<h2>Best trade</h2><div class="mut">No setups right now across your selection. The scanner only shows a trade when a pattern, a level and a clear stop and target line up. Setups where the backtest shows the signal candle hurting results are hidden${scanData?.hidden ? ` (${scanData.hidden} hidden this scan)` : ''}. Scan again after the next candle closes.</div>`;
     $('chartCard').hidden = true; return;
   }
   const done = s.status === 'CONFIRMED';

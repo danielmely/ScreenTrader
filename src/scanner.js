@@ -122,6 +122,13 @@ export async function scan(symbols, tfKeys, opts = {}) {
     else if (r.stale) staleCount++;
     setups.push(...r.setups);
   }
+  // Hide setups where this chart's own history says waiting for the signal candle makes things worse
+  // (negative expectancy, or lower average R than taking the setup candle alone). Too few trades to judge keeps the setup.
+  let hidden = 0;
+  for (let i = setups.length - 1; i >= 0; i--) {
+    const st = setups[i].stats;
+    if (st && st.with.n >= 3 && (st.evWith <= 0 || (st.without.avgR != null && st.with.avgR != null && st.with.avgR < st.without.avgR))) { setups.splice(i, 1); hidden++; }
+  }
   setups.sort((a, b) => b.rank - a.rank);
-  return { scannedAt: Date.now(), jobs: jobs.length, stale: staleCount, delayed, errors, best: setups[0] || null, setups: setups.slice(0, 40) };
+  return { scannedAt: Date.now(), jobs: jobs.length, stale: staleCount, delayed, errors, hidden, best: setups[0] || null, setups: setups.slice(0, 40) };
 }
