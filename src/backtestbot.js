@@ -13,7 +13,7 @@ import { leverageMax } from './paperbot.js';
 const MAX_HOURS = 12;
 const et = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000 }) {
+export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000, maxOpen = 1 }) {
   days = Math.min(365, Math.max(1, Math.round(days)));
   const since = Date.now() / 1000 - days * 86400;
   const syms = (markets?.length ? markets : MARKETS.map((m) => m.symbol)).filter((s) => bySymbol.get(s) && CONTRACTS[s]);
@@ -40,10 +40,10 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
   const simulate = (fee, slipTicks) => {
   const trades = []; const skipped = {};
   const skip = (why) => { skipped[why] = (skipped[why] || 0) + 1; };
-  let openUntil = 0;
+  const openCloses = [];
   const perDay = new Map();
   for (const e of events) {
-    if (e.t < openUntil) { skip('another position was open'); continue; }
+    if (openCloses.filter((x) => x > e.t).length >= maxOpen) { skip(maxOpen > 1 ? `max ${maxOpen} open trades reached` : 'another position was open'); continue; }
     const spec = CONTRACTS[e.symbol]; const day = et(e.t * 1000);
     const d = perDay.get(day) || { n: 0, loss: 0 }; perDay.set(day, d);
     if (d.n >= cfg.maxTrades) { skip('max trades per day'); continue; }
@@ -68,7 +68,7 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
     const pnl = Math.round(((long ? exit - fill : fill - exit) * spec.pointValue * qty - fee * qty) * 100) / 100;
     const r = Math.round(((long ? exit - fill : fill - exit) / riskPts) * 100) / 100;
     d.n++; if (pnl < 0) d.loss += pnl;
-    openUntil = closedAt;
+    openCloses.push(closedAt);
     trades.push({ t: e.t * 1000, closedAt: closedAt * 1000, symbol: e.symbol, name: bySymbol.get(e.symbol).name, tf: e.tf, dir: e.dir, label: e.label, type: e.type, qty, fill, stop: e.stop, target: e.target, exit, status, pnl, r });
   }
   return { trades, skipped };
@@ -91,6 +91,6 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
     bestDay: dayNet.size ? Math.round(Math.max(...dayNet.values()) * 100) / 100 : null, worstDay: dayNet.size ? Math.round(Math.min(...dayNet.values()) * 100) / 100 : null,
     byMarket: group('name'), byTimeframe: group('tf'), bySetup: group('label').slice(0, 12), curve, skipped,
     recent: trades.slice(-40).reverse(), coverage,
-    assumptions: { riskUsd, minRR, fee, slipTicks, maxContracts: cfg.maxContracts, maxTradesPerDay: cfg.maxTrades, maxDailyLoss: cfg.maxDailyLoss },
+    assumptions: { maxOpen, riskUsd, minRR, fee, slipTicks, maxContracts: cfg.maxContracts, maxTradesPerDay: cfg.maxTrades, maxDailyLoss: cfg.maxDailyLoss },
   };
 }

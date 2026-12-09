@@ -5,17 +5,18 @@ import { CONTRACTS } from './broker.js';
 import { brokerConfig } from './autotrade.js';
 import { load, save } from './store.js';
 
-const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, leverage: {}, trades: [] });
+const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, maxOpen: 1, leverage: {}, trades: [] });
 const persist = () => save('paperbot.json', st);
 const MAX_HOURS = 12; // a trade still open after this long is closed at the latest price
 const today = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne === true, leverage: st.leverage || {} }; }
+export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne === true, maxOpen: st.maxOpen || 1, leverage: st.leverage || {} }; }
 export function setPaperBotConfig(b) {
   if ('enabled' in b) st.enabled = !!b.enabled;
   const c = Number(b.commission); if (Number.isFinite(c) && c >= 0 && c <= 50) st.commission = c;
   const k = Number(b.slipTicks); if (Number.isFinite(k) && k >= 0 && k <= 20) st.slipTicks = Math.round(k);
   if (b.leverage && typeof b.leverage === 'object') st.leverage = { ...b.leverage };
+  { const mo = Math.round(Number(b.maxOpen)); if (Number.isFinite(mo) && mo >= 1 && mo <= 10) st.maxOpen = mo; }
   if ('minOne' in b) st.minOne = !!b.minOne;
   const sb = Number(b.startBalance); if (Number.isFinite(sb) && sb >= 100 && sb <= 10000000) st.startBalance = Math.round(sb);
   persist();
@@ -63,7 +64,7 @@ export async function paperBotTick(setups, riskUsd, now = Date.now()) {
     if (taken.length >= cfg.maxTrades) { log(`max ${cfg.maxTrades} trades per day`); continue; }
     const lossToday = taken.filter((t) => t.status !== 'open').reduce((a, t) => a + Math.min(0, t.pnl || 0), 0);
     if (-lossToday >= cfg.maxDailyLoss) { log(`daily loss limit $${cfg.maxDailyLoss} reached`); continue; }
-    if (st.trades.some((t) => t.status === 'open')) { log('a paper position is already open'); continue; }
+    if (st.trades.filter((t) => t.status === 'open').length >= (st.maxOpen || 1)) { log(`max ${st.maxOpen || 1} open trade${(st.maxOpen || 1) > 1 ? 's' : ''} reached`); continue; }
     const slip = st.slipTicks * spec.tick;
     const fill = s.dir === 'long' ? s.entry + slip : s.entry - slip;
     const riskPts = Math.abs(fill - s.stop), rewardPts = Math.abs(s.target - fill);

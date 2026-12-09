@@ -193,7 +193,7 @@ app.post('/api/backtest', async (req, res) => {
   try {
     const b = req.body || {};
     res.json(await runBacktest({ markets: Array.isArray(b.markets) ? b.markets.filter((x) => knownSyms.has(x)) : settings.markets, tfs: Array.isArray(b.tfs) ? b.tfs.filter((x) => knownTfs.has(x)) : settings.tfs,
-      days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks, minOne: paperBotConfig().minOne, leverage: settings.leverage || {}, startBalance: paperBotConfig().startBalance }));
+      days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks, minOne: paperBotConfig().minOne, leverage: settings.leverage || {}, startBalance: paperBotConfig().startBalance, maxOpen: paperBotConfig().maxOpen }));
   } catch (e) { res.status(500).json({ error: e.message }); } finally { btBusy = false; }
 });
 app.get('/api/paperbot', async (_req, res) => { await resolvePaperBot(); res.json(paperBotStats()); });
