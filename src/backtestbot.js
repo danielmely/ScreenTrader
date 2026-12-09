@@ -89,6 +89,7 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
     net: Math.round(net * 100) / 100, noCosts: { trades: free.length, net: Math.round(freeNet * 100) / 100 }, maxDrawdown: Math.round(dd * 100) / 100, profitFactor: gl > 0 ? Math.round(gp / gl * 100) / 100 : null,
     avgR: trades.length ? Math.round(trades.reduce((a, t) => a + t.r, 0) / trades.length * 100) / 100 : null,
     bestDay: dayNet.size ? Math.round(Math.max(...dayNet.values()) * 100) / 100 : null, worstDay: dayNet.size ? Math.round(Math.min(...dayNet.values()) * 100) / 100 : null,
+    stats: (() => { const w = trades.filter((t) => t.pnl > 0), l = trades.filter((t) => t.pnl <= 0); const avg = (a, f) => (a.length ? a.reduce((x, t) => x + f(t), 0) / a.length : null); const aw = avg(w, (t) => t.r), al = avg(l, (t) => Math.abs(t.r)); return { avgWinR: aw == null ? null : Math.round(aw * 100) / 100, avgLossR: al == null ? null : Math.round(al * 100) / 100, breakEvenWinRate: aw != null && al != null ? Math.round(al / (aw + al) * 1000) / 1000 : null, avgWin: avg(w, (t) => t.pnl) == null ? null : Math.round(avg(w, (t) => t.pnl) * 100) / 100, avgLoss: avg(l, (t) => t.pnl) == null ? null : Math.round(avg(l, (t) => t.pnl) * 100) / 100 }; })(),
     byMarket: group('name'), byTimeframe: group('tf'), bySetup: group('label').slice(0, 12), curve, skipped,
     recent: trades.slice(-40).reverse(), coverage,
     assumptions: { maxOpen, riskUsd, minRR, fee, slipTicks, maxContracts: cfg.maxContracts, maxTradesPerDay: cfg.maxTrades, maxDailyLoss: cfg.maxDailyLoss },
