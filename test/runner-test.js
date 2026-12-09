@@ -33,10 +33,13 @@ assert.equal(placed[1].split(';')[9], placed[2].split(';')[9], 'same OCO id'); o
 assert.equal((await A.status()).tradesToday >= 1, true); ok('trade reported back to the server');
 // position open: no second order
 cmds.length = 0; await A.maybeTrade([mk()], 100); await sleep(3000); assert.equal(cmds.filter((x) => x.startsWith('PLACE')).length, 0); ok('no second order while position open');
+A.setBrokerConfig({ maxDailyLoss: 300, maxTrades: 5 });
 // flatten
 await A.flattenNow('test'); await sleep(3500); assert.ok(cmds.some((x) => x.startsWith('CLOSEPOSITION')) && A.isArmed() === false); ok('flatten closes and disarms');
 // fill not confirmed -> closes position and disarms
 fs.writeFileSync(path.join(out, 'MNQ 03-27_Sim101_position.txt'), 'FLAT;0;0'); await sleep(2500);
 await A.setArmed(true); fillMode = 'none'; cmds.length = 0; await A.maybeTrade([mk()], 100); await sleep(13000);
 assert.ok(cmds.some((x) => x.startsWith('CLOSEPOSITION')) && !cmds.some((x) => /STOP/.test(x)) && A.isArmed() === false); ok('unconfirmed fill: closed, no orphan protection, disarmed');
+// worst-case limit blocks a trade whose potential loss would pass the daily limit
+{ fs.writeFileSync(path.join(out, 'MNQ 03-27_Sim101_position.txt'), 'FLAT;0;0'); await sleep(2500); await A.setArmed(true); fillMode = 'ok'; cmds.length = 0; A.setBrokerConfig({ maxDailyLoss: 100 }); await A.maybeTrade([mk()], 100); await sleep(3000); assert.equal(cmds.filter((x) => x.startsWith('PLACE')).length, 0); ok('worst-case daily loss limit blocks further trades'); }
 c.kill(); nt.close(); web.close(); console.log(`${n} runner checks passed`); process.exit(0);

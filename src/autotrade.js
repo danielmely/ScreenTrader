@@ -91,6 +91,8 @@ export async function maybeTrade(setups, riskUsd, now = Date.now()) {
       if (route() === 'runner') {
         if (Date.now() - runner.lastSeen > 30000) { note(`Skipped ${s.name} ${s.tf}: the PC runner is not connected.`); break; }
         if (runner.pending || runner.flat === false) { note(`Skipped ${s.name} ${s.tf}: a position or order is already open.`); break; }
+        // The runner cannot see profit and loss, so the daily loss limit is enforced as a worst case: every trade today counted as a full loss.
+        if ((state.trades.length + 1) * riskUsd > cfg.maxDailyLoss) { note(`Skipped ${s.name} ${s.tf}: another trade could take worst-case losses past your $${cfg.maxDailyLoss} daily limit (${state.trades.length} trade(s) today at $${riskUsd} risk each).`); break; }
         const rp = Math.abs(s.entry - s.stop), rw = Math.abs(s.target - s.entry);
         const q = Math.min(cfg.maxContracts, Math.floor(riskUsd / (rp * spec.pointValue)));
         if (!(rp > 0) || q < 1) { note(`Skipped ${s.name} ${s.tf}: even one contract risks more than your $${riskUsd} per trade (stop is ${rp.toFixed(2)} points).`); continue; }

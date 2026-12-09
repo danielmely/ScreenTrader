@@ -19,4 +19,5 @@ Sends ScreenTrader's confirmed signals to NinjaTrader 8 on this computer, which 
 - Closes the position if it cannot confirm the fill from NinjaTrader's files, or if price already moved past the stop or target.
 - Server limits apply: max contracts, trades per day, one position at a time, signals older than 2 minutes ignored.
 - The app's Flatten all button makes the runner close everything. Closing the runner window stops new orders but leaves open trades with their stop and target in NinjaTrader.
-- The daily loss limit is NOT enforced in runner mode. Use Lucid's own limits and keep an eye on it.
+- The runner cannot see profit and loss, so the daily loss limit works as a worst case: the server stops placing trades once (trades today + 1) x your risk per trade would pass the limit, counting every trade as a full loss. Winners do not give the allowance back.
+- With your own money there is no prop firm loss limit behind this. Keep risk per trade small and watch the account.
