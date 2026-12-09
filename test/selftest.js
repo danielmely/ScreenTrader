@@ -5,7 +5,7 @@ import { computeIndicators, findPivots } from '../src/indicators.js';
 import { makeCtx, detect, signalPrinted } from '../src/setups.js';
 import { backtest } from '../src/backtest.js';
 import { normalizeTvSymbol, normalizeTvInterval, MARKETS } from '../src/markets.js';
-import { scan } from '../src/scanner.js';
+import { scan, lagStatus } from '../src/scanner.js';
 import { take, resolveAll, remove } from '../src/paper.js';
 
 let pass = 0;
@@ -136,6 +136,13 @@ ok('TradingView mapping');
   assert.equal(addBar({ symbol: 'COMEX:GC1!', tf: '15', t: newT, o: 1, h: 0, l: 5, c: 2 }).ok, false);
   ok('TradingView feed merge');
 }
+
+// 7b) Stale data classification
+assert.deepEqual(lagStatus(100, 60), { stale: false, kind: null });
+assert.equal(lagStatus(15 * 60, 60).kind, 'delayed'); // 1m chart, data 15 min behind
+assert.equal(lagStatus(15 * 60, 900).stale, false); // 15m chart tolerates it
+assert.equal(lagStatus(10 * 3600, 300).kind, 'closed');
+ok('lag classification');
 
 // 8) Follow the TradingView chart that last reported
 {

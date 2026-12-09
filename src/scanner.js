@@ -18,6 +18,12 @@ function statsFor(stats, type) {
   return { setups: st.setups, signalRate: st.signalRate, with: st.with, without: st.without, evWith, evWithout };
 }
 
+// Why a chart has no fresh candle: 'delayed' = data feed is behind (free Yahoo data lags 10-20 min), 'closed' = market looks shut.
+export function lagStatus(lagSec, tfSec) {
+  if (lagSec <= 2 * tfSec) return { stale: false, kind: null };
+  return { stale: true, kind: lagSec <= 45 * 60 ? 'delayed' : 'closed' };
+}
+
 async function pool(items, limit, fn) {
   const out = new Array(items.length);
   let k = 0;
@@ -41,7 +47,8 @@ export async function analyze(market, tfKey, { force = false } = {}) {
 
   const nowSec = Math.floor(Date.now() / 1000);
   const lastEnd = c[n - 1].t + tf.sec;
-  const stale = nowSec - lastEnd > 2 * tf.sec; // market closed or feed lagging
+  const lagSec = nowSec - lastEnd;
+  const { stale, kind: staleKind } = lagStatus(lagSec, tf.sec);
   const found = [];
 
   if (!stale) {
@@ -89,7 +96,7 @@ export async function analyze(market, tfKey, { force = false } = {}) {
       found.push(f);
     }
   }
-  return { symbol: market.symbol, tf: tfKey, stale, lastCandle: c[n - 1].t * 1000, candles: n, setups: found };
+  return { symbol: market.symbol, tf: tfKey, stale, staleKind, lagMin: Math.round(lagSec / 60), lastCandle: c[n - 1].t * 1000, candles: n, setups: found };
 }
 
 export async function scan(symbols, tfKeys, opts = {}) {
@@ -99,6 +106,7 @@ export async function scan(symbols, tfKeys, opts = {}) {
   for (const m of markets) for (const t of tfs) jobs.push([m, t]);
   const errors = [];
   let staleCount = 0;
+  const delayed = [];
   const results = await pool(jobs, 4, async ([m, t]) => {
     try {
       return await analyze(m, t, opts);
@@ -110,9 +118,10 @@ export async function scan(symbols, tfKeys, opts = {}) {
   const setups = [];
   for (const r of results) {
     if (!r) continue;
-    if (r.stale) staleCount++;
+    if (r.stale && r.staleKind === 'delayed') delayed.push({ symbol: r.symbol, tf: r.tf, lagMin: r.lagMin });
+    else if (r.stale) staleCount++;
     setups.push(...r.setups);
   }
   setups.sort((a, b) => b.rank - a.rank);
-  return { scannedAt: Date.now(), jobs: jobs.length, stale: staleCount, errors, best: setups[0] || null, setups: setups.slice(0, 40) };
+  return { scannedAt: Date.now(), jobs: jobs.length, stale: staleCount, delayed, errors, best: setups[0] || null, setups: setups.slice(0, 40) };
 }
