@@ -13,7 +13,7 @@ import { parseWebhookBody, redact } from './src/parse.js';
 import { take, resolveAll, remove } from './src/paper.js';
 import { load, save } from './src/store.js';
 import { brokerConfigured } from './src/broker.js';
-import { status as brokerStatus, brokerConfig, setBrokerConfig, setArmed, testConnection, flattenNow, maybeTrade } from './src/autotrade.js';
+import { status as brokerStatus, brokerConfig, setBrokerConfig, setArmed, testConnection, flattenNow, maybeTrade, runnerPoll, runnerReport, route } from './src/autotrade.js';
 import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -171,7 +171,7 @@ function scheduleBackground() {
     scheduleBackground();
   }, Math.max(1000, (next - now) * 1000));
 }
-if (process.env.AUTO_SCAN !== '0' && (telegramEnabled() || brokerConfigured())) {
+if (process.env.AUTO_SCAN !== '0' && (telegramEnabled() || brokerConfigured() || route() === 'runner')) {
   scheduleBackground();
   setTimeout(backgroundScan, 5000);
   console.log('Background scan after each candle close, Telegram on');
@@ -187,6 +187,8 @@ app.use('/api/broker', (req, res, next) => {
   pinFails = 0; next();
 });
 const fail = (res, e) => res.status(502).json({ error: e.message });
+app.get('/api/broker/runner/poll', (req, res) => res.json(runnerPoll(req.query)));
+app.post('/api/broker/runner/report', async (req, res) => res.json(await runnerReport(req.body || {})));
 app.get('/api/broker/status', async (_req, res) => { try { res.json(await brokerStatus()); } catch (e) { fail(res, e); } });
 app.post('/api/broker/config', async (req, res) => { setBrokerConfig(req.body || {}); res.json(await brokerStatus()); });
 app.post('/api/broker/test', async (_req, res) => { try { res.json(await testConnection()); } catch (e) { fail(res, e); } });

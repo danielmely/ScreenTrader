@@ -519,7 +519,7 @@ async function checkFollow() {
   };
   const brShow = (st) => {
     $('brBody').hidden = false;
-    $('brStatus').textContent = !st.configured ? 'Broker login is not set up on the server yet (see variables below).' : `${st.env.toUpperCase()} account. ${st.armed ? 'ARMED: real orders will be placed.' : 'Disarmed.'} Trades today: ${st.tradesToday}.`;
+    $('brStatus').textContent = st.route === 'runner' ? `Via the runner on your PC: ${st.runner.connected ? 'connected' + (st.runner.account ? ` (account ${st.runner.account}, ${st.runner.mode})` : '') : 'NOT connected, start it on your PC'}. ${st.armed ? 'ARMED: real orders will be placed.' : 'Disarmed.'} Trades today: ${st.tradesToday}.` : !st.configured ? 'Broker login is not set up on the server yet (see variables below).' : `${st.env.toUpperCase()} account. ${st.armed ? 'ARMED: real orders will be placed.' : 'Disarmed.'} Trades today: ${st.tradesToday}.`;
     $('brArm').textContent = st.armed ? 'Disarm' : 'Arm'; $('brArm').dataset.armed = st.armed ? '1' : '';
     $('brMaxC').value = st.config.maxContracts; $('brMaxT').value = st.config.maxTrades; $('brMaxL').value = st.config.maxDailyLoss;
     $('brLog').innerHTML = (st.log || []).slice(0, 8).map((l) => `${new Date(l.at).toLocaleTimeString()} ${esc(l.m)}`).join('<br>') + (st.lastError ? `<br>Last broker error: ${esc(st.lastError)}` : '');
