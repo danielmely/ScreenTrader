@@ -46,11 +46,26 @@ app.get('/api/config', (_req, res) => {
   });
 });
 
+// User settings (minimum reward-to-risk). The app re-sends its saved value on load, so a redeploy that wipes the file does not lose it.
+const settings = { minRR: 1.5, ...load('settings.json', {}) };
+const applyRR = (r) => {
+  const setups = r.setups.filter((x) => x.rr >= settings.minRR);
+  return { ...r, setups, best: setups[0] || null, hiddenRR: r.setups.length - setups.length };
+};
+app.get('/api/settings', (_req, res) => res.json(settings));
+app.post('/api/settings', (req, res) => {
+  const v = Number(req.body?.minRR);
+  if (!Number.isFinite(v) || v < 1 || v > 10) return res.status(400).json({ error: 'minRR must be between 1 and 10' });
+  settings.minRR = Math.round(v * 10) / 10;
+  save('settings.json', settings);
+  res.json(settings);
+});
+
 app.get('/api/scan', async (req, res) => {
   try {
     const result = await scan(csv(req.query.markets), csv(req.query.tfs), { force: req.query.refresh === '1' });
     lastScan = result;
-    res.json(result);
+    res.json(applyRR(result));
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -103,8 +118,9 @@ app.delete('/api/paper/:id', (req, res) => {
 const notified = new Set(load('tg-sent.json', []));
 async function backgroundScan() {
   try {
-    const r = await scan([], [], { force: true });
-    lastScan = r;
+    const r0 = await scan([], [], { force: true });
+    lastScan = r0;
+    const r = applyRR(r0);
     const minEv = Number(process.env.NOTIFY_MIN_EV || 0.05);
     let sent = 0;
     for (const s of r.setups) {
