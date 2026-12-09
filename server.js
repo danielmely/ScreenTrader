@@ -192,7 +192,7 @@ let btBusy = false;
 app.post('/api/filterfinder', async (req, res) => {
   if (btBusy) return res.status(429).json({ error: 'A backtest or search is already running.' });
   btBusy = true;
-  try { const sk = Array.isArray((req.body || {}).sweep) ? req.body.sweep : null; res.json(await findFilters({ minRR: settings.minRR, fee: settings.fee, slipTicks: settings.slipTicks, sweepKeys: sk })); }
+  try { const sk = Array.isArray((req.body || {}).sweep) ? req.body.sweep : null; res.json(await findFilters({ minRR: settings.minRR, fee: settings.fee, slipTicks: settings.slipTicks, sweepKeys: sk, pool: Array.isArray((req.body || {}).pool) ? req.body.pool : null })); }
   catch (e) { res.status(500).json({ error: e.message }); } finally { btBusy = false; }
 });
 app.post('/api/strategyfinder', async (req, res) => {

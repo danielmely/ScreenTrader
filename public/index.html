@@ -125,10 +125,10 @@
     <div class="actions" style="margin-top:8px"><label class="small">Max open trades <input type="number" id="pbMaxOpen" min="1" max="10" step="1" style="width:60px"></label><i class="info" data-i="iMaxOpen">i</i></div>
     <div class="infotext" id="iMaxOpen" hidden>How many paper trades can be open at the same time. 1 means a new signal waits until the current trade closes. Applies to the paper account and backtest only; the live auto-trader still holds one position at a time. Trades per day and daily loss limits still apply.</div>
     <h2 style="margin-top:14px">Required filters<i class="info" data-i="iReq">i</i></h2>
-    <div class="infotext" id="iReq" hidden>A signal is only taken (paper account and backtest) when every ticked filter is true; the rest are skipped with the reason. Use the Filter finder to see which ones help. "Test thresholds" re-runs the ticked filters with the volume, confluence and reward:risk numbers moved up and down: a real edge holds across a range, a lucky one only works at one exact value. The live auto-trader is not affected.</div>
+    <div class="infotext" id="iReq" hidden>A signal is only taken (paper account and backtest) when every ticked filter is true; the rest are skipped with the reason. Use the Filter finder to see which ones help. The test button tries every possible combination of the ticked filters (any number of them, not all at once) together with different volume, confluence and reward:risk numbers, and ranks them. Tick only the filters you want considered, or none to consider all 9. The live auto-trader is not affected.</div>
     <div id="reqList" style="margin-top:6px"></div>
     <div class="actions" style="margin-top:8px"><label class="small mut">Volume x <input type="number" id="thVol" min="0" max="10" step="0.1" style="width:60px"></label><label class="small mut">Confluence <input type="number" id="thConf" min="0" max="100" step="5" style="width:60px"></label><label class="small mut">R:R <input type="number" id="thRR" min="1" max="10" step="0.5" style="width:60px"></label></div>
-    <div class="actions" style="margin-top:8px"><button class="sm" id="thTest">Find best thresholds</button></div>
+    <div class="actions" style="margin-top:8px"><button class="sm" id="thTest">Test every combination of ticked filters</button></div>
     <div id="thOut" class="small" style="margin-top:8px"></div>
     <div class="infotext" id="iMin" hidden>Futures contracts have a fixed size, so one contract can risk more than your Risk per trade (for example MNQ with a wide stop). When this is on, those signals are taken with 1 contract and the real dollar risk can exceed your setting. When off, they are skipped. Applies to the paper account and backtest only.</div>
     <div class="infotext" id="iBot" hidden>A fake account fed only by your feed data. It takes every confirmed signal that passes your rules (fresh within 2 minutes, your risk per trade, max contracts, trades per day, daily loss, one position at a time) and lists skipped signals with the reason. No real orders. If a candle touches both stop and target, the stop counts first. Fees and slippage are in Trade Settings. Signals only appear when live candles arrive from your TradingView Feed indicator.</div>
@@ -585,9 +585,9 @@ async function checkFollow() {
       + `<div class="mut" style="margin-top:8px">Fee $${r.assumptions.fee}, ${r.assumptions.slipTicks} tick slippage, min ${r.assumptions.minRR}:1. R is measured on one contract's own risk, so results do not depend on your risk setting.</div>`;
   };
   $('sfRun').onclick = async () => { $('sfRun').disabled = true; $('sfOut').textContent = 'Testing every setup. This can take a minute...'; try { sfDraw(await api('/api/strategyfinder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ days: 365 }) })); } catch (e) { $('sfOut').textContent = e.message; } $('sfRun').disabled = false; };
-  const ffDraw = (r) => {
+  const ffDraw = (r, out = $('ffOut')) => {
     const f = (v) => (v == null ? 'n/a' : (v >= 0 ? '+' : '') + v + 'R');
-    $('ffOut').innerHTML = r.universes.map((u) => {
+    out.innerHTML = r.universes.map((u) => {
       if (!u.results || !u.results.length) return `<h2 style="margin-top:10px">${esc(u.name)}</h2><div class="mut">Not enough signals (${u.signals}) to test filters.</div>`;
       const verdict = u.luckChance <= 10 ? '<b class="win">Unlikely to be luck</b>' : u.luckChance <= 30 ? '<b style="color:var(--warn)">Possibly luck</b>' : '<b class="loss">Probably luck</b>';
       window.ffRes = window.ffRes || {}; window.ffRes[u.name] = u.results;
@@ -604,16 +604,12 @@ async function checkFollow() {
   document.querySelectorAll('.reqCb').forEach((x) => { x.onchange = reqSave; }); ['thVol', 'thConf', 'thRR'].forEach((id) => { $(id).onchange = reqSave; });
   $('thOut').addEventListener('click', async (e) => { const a = e.target.closest && e.target.closest('.useT'); if (!a) return; e.preventDefault(); const g = ((window.thRes || {})[a.dataset.u] || [])[Number(a.dataset.k)]; if (!g) return;
     try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ required: g.keys, th: g.th }) })); a.textContent = 'applied'; } catch (err) { a.textContent = err.message; } });
+  $('thOut').addEventListener('click', async (e) => { const a = e.target.closest && e.target.closest('.useF'); if (!a) return; e.preventDefault(); const g = (window.ffRes[a.dataset.u] || [])[Number(a.dataset.k)]; if (!g) return;
+    try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ required: g.keys, th: g.th }) })); a.textContent = 'applied to the paper account'; } catch (err) { a.textContent = err.message; } });
   $('thTest').onclick = async () => {
-    const keys = [...document.querySelectorAll('.reqCb:checked')].map((x) => x.value); if (!keys.length) { $('thOut').textContent = 'Tick at least one filter first.'; return; }
-    $('thTest').disabled = true; $('thOut').textContent = 'Testing...';
-    try { const r = await api('/api/filterfinder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sweep: keys }) });
-      const f = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + v + 'R');
-      window.thRes = {}; r.sweep.forEach((u) => { window.thRes[u.name] = u.best; });
-      $('thOut').innerHTML = r.sweep.map((u) => {
-        if (!u.best.length) return `<b>${esc(u.name)}</b><div class="mut">Too few of the ${u.signals} signals pass all ${r.keys.length} ticked filters. Untick some; 2 or 3 works best.</div>`;
-        return `<b>${esc(u.name)}</b><div class="mut">${u.settingsTested} settings tried, ${u.positive} of ${u.qualified} testable ones profitable. Best first:</div>` + u.best.map((l, k) => `<div class="list-item" style="cursor:default"><div class="mut">${[l.vol != null ? 'vol ' + l.vol + 'x' : '', l.conf != null ? 'conf ' + l.conf : '', l.rr != null ? 'R:R ' + l.rr : ''].filter(Boolean).join(', ') || 'no numeric filter'}<br>${l.n} trades · win ${l.win}%<br>neighbours avg ${f(l.plateau)}</div><div style="text-align:right"><b class="${l.exp > 0 ? 'win' : 'loss'}">${f(l.exp)}</b><br><span class="mut">earlier ${f(l.earlier)} · later ${f(l.later)}</span><br><a href="#" class="useT" data-u="${esc(u.name)}" data-k="${k}">use these</a></div></div>`).join('');
-      }).join('<br>') + '<div class="mut" style="margin-top:6px">Prefer a setting whose neighbours are also positive: that is a plateau, not a lucky spike.</div>'; }
+    const pool = [...document.querySelectorAll('.reqCb:checked')].map((x) => x.value);
+    $('thTest').disabled = true; $('thOut').textContent = 'Testing every combination of the ticked filters' + (pool.length ? ' (' + pool.length + ')' : ' (none ticked, so all 9)') + '...';
+    try { ffDraw(await api('/api/filterfinder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pool }) }), $('thOut')); }
     catch (e) { $('thOut').textContent = e.message; } $('thTest').disabled = false; };
   $('pbStart').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ startBalance: Number($('pbStart').value) }) })); } catch {} };
   $('pbReset').onclick = async () => { if (!confirm('Erase all paper bot results?')) return; try { pbDraw(await api('/api/paperbot/reset', { method: 'POST' })); } catch {} };

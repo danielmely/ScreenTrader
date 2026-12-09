@@ -13,7 +13,7 @@ export { FILTERS };
 const MAX_HOURS = 12;
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffles = 60, sweepKeys = null } = {}) {
+export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffles = 60, sweepKeys = null, pool = null } = {}) {
   const syms = MARKETS.map((m) => m.symbol).filter((s) => CONTRACTS[s]);
   const rows = [];
   for (const sym of syms) {
@@ -83,6 +83,7 @@ export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffle
     const uV = m & bit('vol'), uC = m & bit('conf'), uR = m & bit('rr');
     for (let ti = 0; ti < THS.length; ti++) { const t = THS[ti]; if ((!uV && t.vol !== 1.2) || (!uC && t.conf !== 65) || (!uR && t.rr !== 2.5)) continue; combos.push({ m, ti }); }
   }
+  if (pool && pool.length) { const pm = pool.reduce((a, k) => a | (FILTERS.some(([x]) => x === k) ? bit(k) : 0), 0); if (pm) { const keep = combos.filter((c) => c.m === 0 || (c.m & ~pm) === 0); combos.length = 0; combos.push(...keep); } }
   const keysOf = (m) => FILTERS.filter((_, b) => m & (1 << b)).map(([k]) => k);
   const label = (c) => { if (c.m === 0) return 'No filters'; const t = THS[c.ti]; return keysOf(c.m).map((k) => (k === 'vol' ? `vol ${t.vol}x` : k === 'conf' ? `conf ${t.conf}` : k === 'rr' ? `R:R ${t.rr}` : k)).join(' + '); };
   const universe = (name, tfs, note) => {
