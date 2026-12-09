@@ -90,6 +90,7 @@
     <button class="mitem" data-panel="pConnect">Connect TradingView<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pPaper">Paper trades<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pNotify">Notifications<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pBroker">Auto-trade<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pSettings">Trade settings<span>&rsaquo;</span></button>
   </div>
   <section class="panel" id="pConnect" data-title="Connect TradingView" hidden>
@@ -139,6 +140,22 @@
     <div class="actions"><button class="sm" id="tgTest">Send test message</button><button class="sm" id="tgChat">Find my chat ID</button></div>
     <div class="small mut" id="tgOut" style="margin-top:10px"></div>
     <div class="small mut" style="margin-top:12px">Setup: message your bot once in Telegram, tap Find my chat ID, then add two variables on the server: TELEGRAM_BOT_TOKEN (from BotFather) and TELEGRAM_CHAT_ID. Keep the token private. Optional: NOTIFY_MIN_EV (default 0.05) sets how strong the backtest edge must be for waiting setups; confirmed signals always send.</div>
+  </section>
+  <section class="panel" id="pBroker" data-title="Auto-trade" hidden>
+    <div class="small mut">Connects to your AMP account through Tradovate. When armed, the bot enters only on a confirmed signal candle (closed within the last 2 minutes), places a stop and target, and sizes by your risk per trade. It always starts disarmed after a restart.</div>
+    <div class="small" id="brStatus" style="margin:10px 0">Enter your PIN to continue.</div>
+    <div class="actions"><input id="brPin" type="password" placeholder="Server PIN" autocomplete="off" style="flex:1"><button class="sm" id="brUnlock">Unlock</button></div>
+    <div id="brBody" hidden>
+      <div class="actions" style="margin-top:10px"><button class="sm" id="brTest">Test connection</button><button class="sm" id="brArm">Arm</button><button class="sm" id="brFlat" style="color:#ff6b6b">Flatten all</button></div>
+      <div class="small mut" style="margin:12px 0 4px">Limits (saved on the server)</div>
+      <div class="actions"><label class="small mut">Max contracts <input id="brMaxC" type="number" min="1" max="20" step="1" style="width:64px"></label>
+      <label class="small mut">Trades/day <input id="brMaxT" type="number" min="1" max="50" step="1" style="width:64px"></label>
+      <label class="small mut">Daily loss $ <input id="brMaxL" type="number" min="1" step="1" style="width:80px"></label><button class="sm" id="brSave">Save</button></div>
+      <div class="small mut" style="margin-top:8px">Position size = your risk per trade (Trade settings) divided by the stop distance, capped by Max contracts. One position at a time. Hitting the daily loss closes everything and disarms.</div>
+      <div class="small" id="brOut" style="margin-top:10px"></div>
+      <div class="small mut" id="brLog" style="margin-top:10px"></div>
+    </div>
+    <div class="small mut" style="margin-top:12px">Server variables needed: BROKER_PIN, TRADOVATE_USERNAME, TRADOVATE_PASSWORD, TRADOVATE_CID, TRADOVATE_SECRET, and TRADOVATE_ENV (live or demo). Passwords and keys live only on the server. Tradovate API access needs a funded live account and its API add-on. Futures trading can lose more than you put in.</div>
   </section>
 </aside>
 <main>
@@ -492,6 +509,31 @@ async function checkFollow() {
   rescheduleAuto = () => setAuto($('auto').checked);
   $('auto').onchange = (e) => { store.set('auto2', e.target.checked); syncSettings(); setAuto(e.target.checked); };
   setAuto($('auto').checked);
+  // ---- Auto-trade panel ----
+  let brPin = ''; try { brPin = localStorage.getItem('brpin') || ''; } catch {}
+  const brCall = async (path, method = 'GET', body) => {
+    const r = await fetch('/api/broker' + path, { method, headers: { 'Content-Type': 'application/json', 'x-pin': brPin }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { if (r.status === 401) { try { localStorage.removeItem('brpin'); } catch {} $('brBody').hidden = true; } throw new Error(j.error || 'Failed'); }
+    return j;
+  };
+  const brShow = (st) => {
+    $('brBody').hidden = false;
+    $('brStatus').textContent = !st.configured ? 'Broker login is not set up on the server yet (see variables below).' : `${st.env.toUpperCase()} account. ${st.armed ? 'ARMED: real orders will be placed.' : 'Disarmed.'} Trades today: ${st.tradesToday}.`;
+    $('brArm').textContent = st.armed ? 'Disarm' : 'Arm'; $('brArm').dataset.armed = st.armed ? '1' : '';
+    $('brMaxC').value = st.config.maxContracts; $('brMaxT').value = st.config.maxTrades; $('brMaxL').value = st.config.maxDailyLoss;
+    $('brLog').innerHTML = (st.log || []).slice(0, 8).map((l) => `${new Date(l.at).toLocaleTimeString()} ${esc(l.m)}`).join('<br>') + (st.lastError ? `<br>Last broker error: ${esc(st.lastError)}` : '');
+  };
+  const brRefresh = async () => { try { brShow(await brCall('/status')); } catch (e) { $('brStatus').textContent = e.message; } };
+  $('brUnlock').onclick = () => { brPin = $('brPin').value.trim(); try { localStorage.setItem('brpin', brPin); } catch {} $('brStatus').textContent = 'Checking...'; brRefresh(); };
+  $('brTest').onclick = async () => { $('brOut').textContent = 'Connecting...'; try { const r = await brCall('/test', 'POST'); $('brOut').textContent = `Connected to account ${r.account} (${r.env}). Open positions: ${r.openPositions}. Today's P/L: ${r.todaysPnl == null ? 'not reported' : '$' + r.todaysPnl.toFixed(2)}.`; } catch (e) { $('brOut').textContent = e.message; } brRefresh(); };
+  $('brArm').onclick = async (e) => {
+    const on = !e.target.dataset.armed;
+    if (on && !confirm('Arm auto-trading? Confirmed signals will place REAL orders on your broker account.')) return;
+    try { brShow(await brCall('/arm', 'POST', { armed: on })); $('brOut').textContent = ''; } catch (err) { $('brOut').textContent = err.message; }
+  };
+  $('brFlat').onclick = async () => { if (!confirm('Close all positions, cancel all orders and disarm?')) return; try { brShow(await brCall('/flatten', 'POST')); $('brOut').textContent = 'Flattened and disarmed.'; } catch (err) { $('brOut').textContent = err.message; } };
+  $('brSave').onclick = async () => { try { brShow(await brCall('/config', 'POST', { maxContracts: $('brMaxC').value, maxTrades: $('brMaxT').value, maxDailyLoss: $('brMaxL').value })); $('brOut').textContent = 'Saved.'; } catch (err) { $('brOut').textContent = err.message; } };
   const showPanel = (id) => {
     document.querySelectorAll('#drawer .panel').forEach((p) => { p.hidden = p.id !== id; });
     $('menuList').hidden = !!id; $('backMenu').hidden = !id;
@@ -499,6 +541,7 @@ async function checkFollow() {
     $('drawer').scrollTo(0, 0);
     if (id === 'pConnect') { loadAlerts(); loadFeed(); }
     if (id === 'pPaper') loadPaper();
+    if (id === 'pBroker' && brPin) brRefresh();
     if (id === 'pNotify') $('tgStatus').textContent = cfg.telegram ? 'Telegram is on. Alerts will send to your bot chat.' : 'Telegram is not set up yet.';
   };
   const menu = (open) => { if (open) showPanel(null); $('drawer').classList.toggle('open', open); $('backdrop').classList.toggle('open', open); $('drawer').setAttribute('aria-hidden', String(!open)); document.body.style.overflow = open ? 'hidden' : ''; };

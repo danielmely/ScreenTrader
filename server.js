@@ -12,6 +12,8 @@ import { getFollow } from './src/follow.js';
 import { parseWebhookBody, redact } from './src/parse.js';
 import { take, resolveAll, remove } from './src/paper.js';
 import { load, save } from './src/store.js';
+import { brokerConfigured } from './src/broker.js';
+import { status as brokerStatus, brokerConfig, setBrokerConfig, setArmed, testConnection, flattenNow, maybeTrade } from './src/autotrade.js';
 import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -139,6 +141,7 @@ async function backgroundScan() {
     const r0 = await scan(settings.markets || [], settings.tfs || [], { force: true });
     lastScan = r0;
     const r = applyRR(r0);
+    await maybeTrade(r.setups, settings.risk);
     const minEv = Number(process.env.NOTIFY_MIN_EV || 0.05);
     let sent = 0;
     for (const s of r.setups) {
@@ -168,11 +171,27 @@ function scheduleBackground() {
     scheduleBackground();
   }, Math.max(1000, (next - now) * 1000));
 }
-if (process.env.AUTO_SCAN !== '0' && telegramEnabled()) {
+if (process.env.AUTO_SCAN !== '0' && (telegramEnabled() || brokerConfigured())) {
   scheduleBackground();
   setTimeout(backgroundScan, 5000);
   console.log('Background scan after each candle close, Telegram on');
 }
+
+// ---- Broker (auto-trade). Every call needs the BROKER_PIN set on the server; without one the whole feature stays off. ----
+const pinOk = (req) => !!process.env.BROKER_PIN && safeEqual(req.get('x-pin') || '', process.env.BROKER_PIN);
+let pinFails = 0, pinLockUntil = 0;
+app.use('/api/broker', (req, res, next) => {
+  if (!process.env.BROKER_PIN) return res.status(503).json({ error: 'Add a BROKER_PIN variable on the server first (any private number or word). Auto-trading stays off until it exists.' });
+  if (Date.now() < pinLockUntil) return res.status(429).json({ error: 'Too many wrong PINs. Wait a few minutes.' });
+  if (!pinOk(req)) { if (++pinFails >= 5) { pinLockUntil = Date.now() + 10 * 60000; pinFails = 0; } return res.status(401).json({ error: 'Wrong PIN.' }); }
+  pinFails = 0; next();
+});
+const fail = (res, e) => res.status(502).json({ error: e.message });
+app.get('/api/broker/status', async (_req, res) => { try { res.json(await brokerStatus()); } catch (e) { fail(res, e); } });
+app.post('/api/broker/config', async (req, res) => { setBrokerConfig(req.body || {}); res.json(await brokerStatus()); });
+app.post('/api/broker/test', async (_req, res) => { try { res.json(await testConnection()); } catch (e) { fail(res, e); } });
+app.post('/api/broker/arm', async (req, res) => { try { await setArmed(!!req.body?.armed); res.json(await brokerStatus()); } catch (e) { fail(res, e); } });
+app.post('/api/broker/flatten', async (_req, res) => { try { await flattenNow('Flatten all pressed in the app'); res.json(await brokerStatus()); } catch (e) { fail(res, e); } });
 
 // Telegram helpers for the app's menu: send a test message, and find the chat id from the bot's latest messages.
 let lastTgTest = 0;
