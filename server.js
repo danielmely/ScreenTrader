@@ -18,6 +18,10 @@ import { runBacktest } from './src/backtestbot.js';
 import { findStrategies } from './src/strategyfinder.js';
 import { findFilters } from './src/filterfinder.js';
 import { paperBotConfig, paperBotTick, paperBotStats, setPaperBotConfig, resetPaperBot, resolvePaperBot } from './src/paperbot.js';
+import { createPaperBot } from './src/paperbot.js';
+import { listBots, getBotStats, resolveBot, createBot, updateBot, resetBot, deleteBot, activeBots, botScope } from './src/bots.js';
+import { PRESETS } from './src/presets.js';
+import { SETUP_LABELS } from './src/setups.js';
 import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -57,8 +61,6 @@ app.get('/api/config', (_req, res) => {
 // markets / tfs limit the background scan that feeds Telegram, so alerts follow what you picked in the app.
 const stored = load('settings.json', null);
 const settings = { minRR: 1.5, markets: null, tfs: null, risk: 100, follow: true, auto: true, fee: 1, slipTicks: 1, leverage: {}, ...(stored || {}) };
-setPaperBotConfig({ leverage: settings.leverage });
-setPaperBotConfig({ commission: settings.fee, slipTicks: settings.slipTicks });
 setMinRR(settings.minRR);
 const knownSyms = new Set(MARKETS.map((m) => m.symbol)), knownTfs = new Set(Object.keys(TIMEFRAMES));
 const applyRR = (r) => {
@@ -79,8 +81,7 @@ app.post('/api/settings', (req, res) => {
   if ('risk' in b && Number(b.risk) > 0) settings.risk = Math.min(1e7, Number(b.risk));
   if ('fee' in b && Number.isFinite(Number(b.fee)) && Number(b.fee) >= 0 && Number(b.fee) <= 50) settings.fee = Number(b.fee);
   if ('slipTicks' in b && Number.isFinite(Number(b.slipTicks)) && Number(b.slipTicks) >= 0 && Number(b.slipTicks) <= 20) settings.slipTicks = Math.round(Number(b.slipTicks));
-  setPaperBotConfig({ commission: settings.fee, slipTicks: settings.slipTicks });
-  if (b.leverage && typeof b.leverage === 'object') { const lv = {}; for (const [k, v] of Object.entries(b.leverage)) { const n = Number(v); if (knownSyms.has(k) && Number.isFinite(n) && n >= 0 && n <= 1000) lv[k] = Math.round(n * 10) / 10; } settings.leverage = lv; setPaperBotConfig({ leverage: lv }); }
+  if (b.leverage && typeof b.leverage === 'object') { const lv = {}; for (const [k, v] of Object.entries(b.leverage)) { const n = Number(v); if (knownSyms.has(k) && Number.isFinite(n) && n >= 0 && n <= 1000) lv[k] = Math.round(n * 10) / 10; } settings.leverage = lv; }
   if ('follow' in b) settings.follow = !!b.follow;
   if ('auto' in b) settings.auto = !!b.auto;
   settings.__touched = true;
@@ -146,13 +147,18 @@ app.delete('/api/paper/:id', (req, res) => {
 const notified = new Set(load('tg-sent.json', []));
 async function backgroundScan() {
   try {
+    // Saved bots run on their own markets and timeframes, whatever is selected in the app.
+    const scope = botScope();
+    if (scope) {
+      const rb = await scan(scope.markets, scope.tfs, { force: true });
+      for (const b of activeBots()) { try { await b.tick(rb.setups, settings.risk); } catch (e) { console.error('bot tick:', e.message); } }
+    }
     // Only scan what the user selected in the app (an empty selection means nothing to alert on).
     if ((settings.markets && !settings.markets.length) || (settings.tfs && !settings.tfs.length)) return;
     const r0 = await scan(settings.markets || [], settings.tfs || [], { force: true });
     lastScan = r0;
     const r = applyRR(r0);
     await maybeTrade(r.setups, settings.risk);
-    await paperBotTick(r.setups, settings.risk);
     const minEv = Number(process.env.NOTIFY_MIN_EV || 0.05);
     let sent = 0;
     for (const s of r.setups) {
@@ -182,11 +188,21 @@ function scheduleBackground() {
     scheduleBackground();
   }, Math.max(1000, (next - now) * 1000));
 }
-if (process.env.AUTO_SCAN !== '0' && (telegramEnabled() || brokerConfigured() || route() === 'runner')) {
+if (process.env.AUTO_SCAN !== '0') {
   scheduleBackground();
   setTimeout(backgroundScan, 5000);
   console.log('Background scan after each candle close, Telegram on');
 }
+
+
+// ---- Bot tester: saved paper bots ----
+const botBody = (b = {}) => { const { id, stats, ...cfg } = b; return cfg; };
+app.get('/api/bots', (_req, res) => res.json({ bots: listBots(), presets: PRESETS, kinds: SETUP_LABELS }));
+app.get('/api/bots/:id', async (req, res) => { await resolveBot(req.params.id); const st = getBotStats(req.params.id); st ? res.json(st) : res.status(404).json({ error: 'No such bot' }); });
+app.post('/api/bots', (req, res) => { try { const b = req.body || {}; const id = createBot(b.name, botBody(b.config || {})); res.json({ id, bots: listBots() }); } catch (e) { res.status(400).json({ error: e.message }); } });
+app.post('/api/bots/:id/config', (req, res) => { if (!updateBot(req.params.id, req.body || {})) return res.status(404).json({ error: 'No such bot' }); res.json(getBotStats(req.params.id)); });
+app.post('/api/bots/:id/reset', (req, res) => { if (!resetBot(req.params.id)) return res.status(404).json({ error: 'No such bot' }); res.json(getBotStats(req.params.id)); });
+app.delete('/api/bots/:id', (req, res) => { if (!deleteBot(req.params.id)) return res.status(404).json({ error: 'No such bot' }); res.json({ bots: listBots() }); });
 
 let btBusy = false;
 app.post('/api/filterfinder', async (req, res) => {
@@ -206,6 +222,11 @@ app.post('/api/backtest', async (req, res) => {
   btBusy = true;
   try {
     const b = req.body || {};
+    if (b.config && typeof b.config === 'object') { // the Bot tester sends its whole draft: test exactly those rules
+      const t = createPaperBot('draft', {}, true); t.setConfig(b.config); const c = t.config(), g = brokerConfig();
+      return res.json(await runBacktest({ markets: c.markets, tfs: c.tfs, onlyKinds: c.kinds, days: Number(b.days) || 30, riskUsd: c.riskUsd ?? settings.risk, minRR: c.minRR ?? settings.minRR,
+        cfg: { maxTrades: c.maxTrades ?? g.maxTrades, maxDailyLoss: c.maxDailyLoss ?? g.maxDailyLoss, maxContracts: c.maxContracts ?? g.maxContracts }, fee: c.commission, slipTicks: c.slipTicks, minOne: c.minOne, required: c.required, th: c.th, leverage: c.leverage, startBalance: c.startBalance, maxOpen: c.maxOpen }));
+    }
     res.json(await runBacktest({ markets: Array.isArray(b.markets) ? b.markets.filter((x) => knownSyms.has(x)) : settings.markets, tfs: Array.isArray(b.tfs) ? b.tfs.filter((x) => knownTfs.has(x)) : settings.tfs,
       days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks, minOne: paperBotConfig().minOne, required: paperBotConfig().required, th: paperBotConfig().th, onlyTfs: paperBotConfig().tfs, leverage: settings.leverage || {}, startBalance: paperBotConfig().startBalance, maxOpen: paperBotConfig().maxOpen }));
   } catch (e) { res.status(500).json({ error: e.message }); } finally { btBusy = false; }

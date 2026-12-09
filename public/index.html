@@ -80,6 +80,13 @@
   #menuList:not([hidden]) { display:flex; flex-direction:column; min-height:calc(100dvh - 150px - env(safe-area-inset-bottom)); }
   #menuList .mitem.last { margin-top:auto; }
   .mitem span { color:var(--mut); font-size:20px; }
+  #tester { position:fixed; inset:0; z-index:60; background:var(--bg); overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:calc(14px + env(safe-area-inset-top)) 12px calc(90px + env(safe-area-inset-bottom)); }
+  #tester[hidden] { display:none; }
+  .thead { display:grid; grid-template-columns:84px 1fr 84px; align-items:center; margin-bottom:10px; text-align:center; }
+  .thead b { font-size:16px; } .thead button { justify-self:start; }
+  .resbox, .botc { border:1px solid var(--line); border-radius:12px; background:var(--card); padding:12px; margin:8px 0; }
+  .tf { display:inline-flex; align-items:center; gap:6px; }
+  #tester h2 { margin:16px 0 6px; font-size:15px; }
 </style>
 </head>
 <body>
@@ -91,7 +98,7 @@
 <aside id="drawer" aria-hidden="true">
   <div class="dhead"><b id="dTitle">Menu</b><div><button class="sm" id="backMenu" hidden>Back</button> <button class="sm" id="closeMenu">Close</button></div></div>
   <div id="menuList">
-    <button class="mitem" data-panel="pPaper">📝 Paper Trades<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="tester">📝 Paper Trading<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pNotify">🔔 Notifications<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pBroker">🤖 Auto-Trade<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pSettings">⚙️ Trade Settings<span>&rsaquo;</span></button>
@@ -117,40 +124,6 @@
     <div id="alerts" class="small mut">None yet.</div>
     
   </section>
-  <section class="panel" id="pPaper" data-title="Paper Trades" hidden>
-    <div id="pbAcct" class="acct"></div>
-    <div class="actions" style="margin:8px 0"><label class="small">Starting balance $ <input type="number" id="pbStart" min="100" step="100" style="width:100px"></label></div>
-    <div class="actions" style="margin-top:10px"><label class="small"><input type="checkbox" id="pbOn"> Bot on</label><i class="info" data-i="iBot">i</i></div>
-    <div class="actions" style="margin-top:8px"><label class="small"><input type="checkbox" id="pbMin"> Trade at least 1 contract</label><i class="info" data-i="iMin">i</i></div>
-    <div class="actions" style="margin-top:8px"><label class="small">Max open trades <input type="number" id="pbMaxOpen" min="1" max="10" step="1" style="width:60px"></label><i class="info" data-i="iMaxOpen">i</i></div>
-    <div class="infotext" id="iMaxOpen" hidden>How many paper trades can be open at the same time. 1 means a new signal waits until the current trade closes. Applies to the paper account and backtest only; the live auto-trader still holds one position at a time. Trades per day and daily loss limits still apply.</div>
-    <h2 style="margin-top:14px">Required filters<i class="info" data-i="iReq">i</i></h2>
-    <div class="infotext" id="iReq" hidden>A signal is only taken (paper account and backtest) when every ticked filter is true; the rest are skipped with the reason. Use the Filter finder to see which ones help. The test button tries every possible combination of the ticked filters (any number of them, not all at once) together with different volume, confluence and reward:risk numbers, and ranks them. Tick only the filters you want considered, or none to consider all 9. The live auto-trader is not affected.</div>
-    <div id="stratNow" class="small" style="margin-top:6px"></div>
-    <div id="reqList" style="margin-top:6px"></div>
-    <div class="actions" style="margin-top:8px"><label class="small mut">Volume x <input type="number" id="thVol" min="0" max="10" step="0.1" style="width:60px"></label><label class="small mut">Confluence <input type="number" id="thConf" min="0" max="100" step="5" style="width:60px"></label><label class="small mut">R:R <input type="number" id="thRR" min="1" max="10" step="0.5" style="width:60px"></label></div>
-    <div class="actions" style="margin-top:8px"><button class="sm" id="thTest">Test every combination of ticked filters</button></div>
-    <div id="thOut" class="small" style="margin-top:8px"></div>
-    <div class="infotext" id="iMin" hidden>Futures contracts have a fixed size, so one contract can risk more than your Risk per trade (for example MNQ with a wide stop). When this is on, those signals are taken with 1 contract and the real dollar risk can exceed your setting. When off, they are skipped. Applies to the paper account and backtest only.</div>
-    <div class="infotext" id="iBot" hidden>A fake account fed only by your feed data. It takes every confirmed signal that passes your rules (fresh within 2 minutes, your risk per trade, max contracts, trades per day, daily loss, one position at a time) and lists skipped signals with the reason. No real orders. If a candle touches both stop and target, the stop counts first. Fees and slippage are in Trade Settings. Signals only appear when live candles arrive from your TradingView Feed indicator.</div>
-    <div id="pbStats" class="small" style="margin:12px 0"></div>
-    <div id="pbList" class="small"></div>
-    <div class="actions" style="margin-top:10px"><button class="sm" id="pbReset" style="color:#ff6b6b">Reset results</button></div>
-    <h2 style="margin-top:16px">Backtest<i class="info" data-i="iBt">i</i></h2>
-    <div class="infotext" id="iBt" hidden>Replays recent history through the same rules, using the markets and timeframes selected in Trade Settings plus your risk, minimum reward:risk, limits, fees and slippage. Limits come from the Auto-Trade panel.</div>
-    <div class="actions" style="margin-top:10px"><select id="btDays"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="365">Last 365 days</option></select><button class="sm" id="btRun">Run backtest</button></div>
-    <div id="btOut" class="small" style="margin-top:10px"></div>
-    <h2 style="margin-top:18px">Strategy finder<i class="info" data-i="iSf">i</i></h2>
-    <div class="infotext" id="iSf" hidden>Tests every setup on every timeframe and market over up to a year (5m, 15m and 30m data only goes back about 60 days), net of your fees and slippage, in R. Each group is scored on an earlier period and on a later period it was not picked from, plus how many separate quarters made money. "Robust" means positive in both periods and in at least 3 of 4 quarters. With this many combinations some will look good by luck, so treat results as leads to confirm with paper trading, not guarantees.</div>
-    <div class="actions" style="margin-top:10px"><button class="sm" id="sfRun">Find best strategies</button></div>
-    <div id="sfOut" class="small" style="margin-top:10px"></div>
-    <h2 style="margin-top:18px">Filter finder<i class="info" data-i="iFf">i</i></h2>
-    <div class="infotext" id="iFf" hidden>Checks 9 filters (trend, higher-timeframe agreement, Supertrend, VWAP, RSI, volume, confluence, reward:risk, session) on every signal, then tests every possible combination (512 filter sets, with several volume, confluence and reward:risk values each, over 5,000 in all). A combination is scored by its worse half, an earlier and a later period. A shuffle test shows how often luck alone would look this good. No filter can make a trade always win; this shows whether any really improve the odds.</div>
-    <div class="actions" style="margin-top:10px"><button class="sm" id="ffRun">Find best filters</button></div>
-    <div id="ffOut" class="small" style="margin-top:10px"></div>
-    <h2 style="margin-top:18px">Trades you took</h2>
-    <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
-  </section>
   <section class="panel" id="pSettings" data-title="Trade Settings" hidden>
     <div class="small mut">Everything here is saved and restored every time you open the app. Telegram alerts only cover the markets and timeframes you pick here.</div>
     <details class="dd"><summary><span>Futures<span class="cnt" id="cntFut"></span></span></summary>
@@ -167,13 +140,6 @@
     <div class="actions" style="margin-top:10px"><span class="small mut">At least 1 :</span><input type="number" id="minRR" min="1" max="10" step="0.1" value="1.5"><span class="small mut" id="rrMsg"></span></div>
     <h2 style="margin-top:14px">Paper trade risk</h2>
     <div class="actions"><span class="small mut">Risk $ per trade</span><input type="number" id="riskDefault" min="1" value="100"></div>
-    <h2 style="margin-top:14px">Trading costs</h2>
-    <div class="small mut">Used by the paper bot and the backtest.</div>
-    <div class="actions" style="margin-top:10px"><label class="small mut">Fee $ per contract (round trip) <input type="number" id="feeIn" min="0" max="50" step="0.05" style="width:70px"></label>
-      <label class="small mut">Slippage ticks per entry <input type="number" id="slipIn" min="0" max="20" step="1" style="width:60px"></label></div>
-    <h2 style="margin-top:14px">Leverage<i class="info" data-i="iLev">i</i></h2>
-    <div class="infotext" id="iLev" hidden>Maximum leverage per market for the paper account and backtest. Leverage is the position value (price x contract value x contracts) divided by your account balance. Contracts are cut to fit the cap, and a signal is skipped if even one contract is over it. Leave at 0 for no cap. One micro futures contract is often 20x or more on a small account.</div>
-    <div id="levList" style="margin-top:8px"></div>
     <div class="small mut" id="setMsg" style="margin-top:10px"></div>
   </section>
   <section class="panel" id="pNotify" data-title="Notifications" hidden>
@@ -480,8 +446,6 @@ $('minRR').onchange = () => {
   setTimeout(() => { if (!$('scanBtn').disabled) runScan(false); }, 900);
 };
 $('riskDefault').onchange = () => { const v = Math.max(1, Number($('riskDefault').value) || 100); $('riskDefault').value = v; store.set('risk', v); syncSettings(); };
-$('feeIn').onchange = () => { const v = Math.min(50, Math.max(0, Number($('feeIn').value) || 0)); $('feeIn').value = v; store.set('fee', v); syncSettings(); };
-$('slipIn').onchange = () => { const v = Math.min(20, Math.max(0, Math.round(Number($('slipIn').value) || 0))); $('slipIn').value = v; store.set('slip', v); syncSettings(); };
 $('tvLayout').value = store.get('tvlayout', '') || '';
 $('tvLayout').onchange = (e) => store.set('tvlayout', e.target.value.trim());
 $('copyBox').onclick = async () => {
@@ -523,10 +487,6 @@ async function checkFollow() {
     store.set('follow2', !!srv.follow); store.set('auto2', !!srv.auto);
   }
   $('minRR').value = store.get('minRR', 1.5); $('riskDefault').value = store.get('risk', 100);
-  $('feeIn').value = store.get('fee', 1); $('slipIn').value = store.get('slip', 1);
-  { const lev = store.get('lev', {});
-    $('levList').innerHTML = cfg.markets.map((m) => `<div class="actions" style="margin:6px 0"><label class="small mut" style="display:flex;justify-content:space-between;width:100%;align-items:center">${esc(m.name)} <span>max <input type="number" class="levIn" data-s="${esc(m.symbol)}" min="0" max="1000" step="1" value="${lev[m.symbol] || 0}" style="width:64px"> x</span></label></div>`).join('');
-    document.querySelectorAll('.levIn').forEach((el) => { el.onchange = () => { const o = {}; document.querySelectorAll('.levIn').forEach((x) => { const v = Math.min(1000, Math.max(0, Number(x.value) || 0)); x.value = v; if (v) o[x.dataset.s] = v; }); store.set('lev', o); syncSettings(); }; }); }
   const validM = new Set(cfg.markets.map((m) => m.symbol));
   selMarkets = new Set(store.get('markets2', cfg.markets.map((m) => m.symbol)).filter((x) => validM.has(x)));
   selTfs = new Set(store.get('tfs3', cfg.timeframes).filter((x) => cfg.timeframes.includes(x)));
@@ -560,81 +520,6 @@ async function checkFollow() {
   rescheduleAuto = () => setAuto($('auto').checked);
   $('auto').onchange = (e) => { store.set('auto2', e.target.checked); syncSettings(); setAuto(e.target.checked); };
   setAuto($('auto').checked);
-  // ---- Paper bot panel ----
-  const pbDraw = (r) => {
-    $('pbOn').checked = r.config.enabled; $('pbMin').checked = r.config.minOne; { const rq = r.config.required || [], tf = r.config.tfs || []; $('stratNow').innerHTML = rq.length || tf.length ? `<b>Paper account strategy:</b> ${rq.length ? rq.join(' + ') : 'no filters'}${tf.length ? ' on ' + tf.join(', ') : ''} <a href="#" id="stratClear">clear</a>` : '<span class="mut">No strategy set: every signal that passes your other rules is taken.</span>'; const cl = $('stratClear'); if (cl) cl.onclick = async (ev) => { ev.preventDefault(); try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ required: [], tfs: [] }) })); } catch {} }; } document.querySelectorAll('.reqCb').forEach((x) => { x.checked = (r.config.required || []).includes(x.value); }); if (r.config.th && document.activeElement !== $('thVol') && document.activeElement !== $('thConf') && document.activeElement !== $('thRR')) { $('thVol').value = r.config.th.vol; $('thConf').value = r.config.th.conf; $('thRR').value = r.config.th.rr; } if (document.activeElement !== $('pbMaxOpen')) $('pbMaxOpen').value = r.config.maxOpen;
-    if (document.activeElement !== $('pbStart')) $('pbStart').value = r.startBalance;
-    const ret = r.startBalance ? (r.balance - r.startBalance) / r.startBalance * 100 : 0;
-    $('pbAcct').innerHTML = `<div class="mut small">Paper account balance</div><div style="font-size:28px;font-weight:700">$${r.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div><div class="small ${r.net >= 0 ? 'win' : 'loss'}">${r.net >= 0 ? '+' : ''}${ret.toFixed(2)}% since start · ${r.skipped} signals skipped</div>`;
-    const m = (v) => (v >= 0 ? '+' : '-') + '$' + Math.abs(v).toFixed(2);
-    $('pbStats').innerHTML = r.closed || r.open ? `Net <b class="${r.net >= 0 ? 'win' : 'loss'}">${m(r.net)}</b> · Today <b class="${r.today >= 0 ? 'win' : 'loss'}">${m(r.today)}</b><br><span class="mut">${r.closed} closed${r.open ? `, ${r.open} open` : ''} · win rate ${r.winRate == null ? 'n/a' : (r.winRate * 100).toFixed(0) + '%'} · avg ${r.avgR == null ? 'n/a' : r.avgR + 'R'} · profit factor ${r.profitFactor ?? 'n/a'} · max drawdown $${r.maxDrawdown.toFixed(2)}</span>` : 'No paper trades yet. They appear when a fresh confirmed signal prints.';
-    $('pbList').innerHTML = r.trades.map((x) => `<div class="list-item" style="cursor:default"><div><b>${esc(x.name)}</b> ${esc(x.tf)} <span class="badge ${x.dir}">${x.dir}</span><br><span class="mut">${esc(x.label)}${x.status === 'skipped' ? ' · skipped: ' + esc(x.why) : ` · ${x.qty}x at ${price(x.fill)}`}</span></div><div style="text-align:right"><b class="${x.status === 'win' ? 'win' : x.status === 'loss' ? 'loss' : ''}">${x.status === 'open' ? 'open' : x.status === 'skipped' ? '-' : m(x.pnl)}</b><br><span class="mut">${x.status === 'timeout' ? 'timed out' : ''}</span></div></div>`).join('');
-  };
-  const pbLoad = async () => { try { pbDraw(await api('/api/paperbot')); } catch {} };
-  $('pbOn').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: $('pbOn').checked }) })); } catch {} };
-  $('pbMin').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minOne: $('pbMin').checked }) })); } catch {} };
-  $('pbMaxOpen').onchange = async () => { const v = Math.min(10, Math.max(1, Math.round(Number($('pbMaxOpen').value) || 1))); try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxOpen: v }) })); } catch {} };
-  const sfDraw = (r) => {
-    const f = (v) => (v == null ? 'n/a' : (v >= 0 ? '+' : '') + v + 'R');
-    const row = (g) => `<div class="list-item" style="cursor:default"><div><b>${esc(g.key)}</b><br><span class="mut">${g.all.n} trades · win ${g.all.win}% · quarters up ${g.quartersPositive}/${g.quartersTested}</span></div><div style="text-align:right">Later period <b class="${g.outOfSample.exp > 0 ? 'win' : 'loss'}">${f(g.outOfSample.exp)}</b><br><span class="mut">earlier ${f(g.inSample.exp)}</span></div></div>`;
-    if (!r.tested) { $('sfOut').innerHTML = esc(r.note || 'No signals found.'); return; }
-    const b = r.baseline;
-    $('sfOut').innerHTML = `<div class="mut">${r.tested} signals over ${r.days} days across ${r.combos} setup/timeframe groups. Average per trade after costs: <b class="${b.exp > 0 ? 'win' : 'loss'}">${f(b.exp)}</b>, win rate ${b.win}%.</div>`
-      + `<h2 style="margin-top:12px">${r.robust.length ? 'Robust strategies' : 'No robust strategy found'}</h2>` + (r.robust.length ? r.robust.map(row).join('') : '<div class="mut">Nothing was profitable in both periods and in most quarters after costs.</div>')
-      + `<h2 style="margin-top:12px">Best by later period</h2>` + r.top.slice(0, 6).map(row).join('')
-      + `<h2 style="margin-top:12px">Worst</h2>` + r.worst.slice(0, 3).map(row).join('')
-      + `<div class="mut" style="margin-top:8px">Fee $${r.assumptions.fee}, ${r.assumptions.slipTicks} tick slippage, min ${r.assumptions.minRR}:1. R is measured on one contract's own risk, so results do not depend on your risk setting.</div>`;
-  };
-  $('sfRun').onclick = async () => { $('sfRun').disabled = true; $('sfOut').textContent = 'Testing every setup. This can take a minute...'; try { sfDraw(await api('/api/strategyfinder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ days: 365 }) })); } catch (e) { $('sfOut').textContent = e.message; } $('sfRun').disabled = false; };
-  const ffDraw = (r, out = $('ffOut')) => {
-    const f = (v) => (v == null ? 'n/a' : (v >= 0 ? '+' : '') + v + 'R');
-    out.innerHTML = r.universes.map((u) => {
-      if (!u.results || !u.results.length) return `<h2 style="margin-top:10px">${esc(u.name)}</h2><div class="mut">Not enough signals (${u.signals}) to test filters.</div>`;
-      const verdict = u.luckChance <= 10 ? '<b class="win">Unlikely to be luck</b>' : u.luckChance <= 30 ? '<b style="color:var(--warn)">Possibly luck</b>' : '<b class="loss">Probably luck</b>';
-      window.ffRes = window.ffRes || {}; window.ffRes[u.name] = u.results; window.ffCons = window.ffCons || {}; window.ffCons[u.name] = u.consensus;
-      return `<h2 style="margin-top:12px">${esc(u.name)}</h2><div class="mut">${u.signals} signals, ${u.combosTested} combinations, no filters: ${f(u.baseline.exp)} per trade, ${u.baseline.win}% wins. Chance a result this good is luck: ${u.luckChance}% ${verdict}</div>` + `${u.consensus ? `<div class="list-item" style="cursor:default;border:1px solid var(--acc);border-radius:10px;margin:8px 0;padding:10px"><div><b>Combined strategy</b><br>${u.consensus.keys.map((k) => k === 'vol' ? 'vol ' + u.consensus.th.vol + 'x' : k === 'conf' ? 'conf ' + u.consensus.th.conf : k === 'rr' ? 'R:R ' + u.consensus.th.rr : k).join(' + ')}<br><span class="mut">${u.consensus.n} trades · win ${u.consensus.win}% · ${u.consensus.tfs.join(', ')}</span></div><div style="text-align:right"><b class="${u.consensus.exp > 0 ? 'win' : 'loss'}">${f(u.consensus.exp)}</b><br><span class="mut">earlier ${f(u.consensus.earlier)} · later ${f(u.consensus.later)}</span><br><button class="sm useC" data-u="${esc(u.name)}">Use in paper trading</button></div></div>` : ''}`
-        + u.results.map((g) => `<div class="list-item" style="cursor:default"><div><b>${esc(g.filters)}</b><br><span class="mut">${g.n} trades · win ${g.win}%</span></div><div style="text-align:right"><b class="${g.exp > 0 ? 'win' : 'loss'}">${f(g.exp)}</b><br><span class="mut">earlier ${f(g.earlier)} · later ${f(g.later)}</span><br><a href="#" class="useF" data-u="${esc(u.name)}" data-k="${u.results.indexOf(g)}">use these filters</a></div></div>`).join('');
-    }).join('') + `<div class="mut" style="margin-top:8px">Filters: ${r.filters.map((x) => esc(x.key) + ' = ' + esc(x.desc)).join('; ')}.</div>`;
-  };
-  $('ffOut').addEventListener('click', async (e) => { const a = e.target.closest && e.target.closest('.useF'); if (!a) return; e.preventDefault(); const g = (window.ffRes[a.dataset.u] || [])[Number(a.dataset.k)]; if (!g) return;
-    try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ required: g.keys, th: g.th }) })); a.textContent = 'applied to the paper account'; } catch (err) { a.textContent = err.message; } });
-  const useCons = async (e) => { const b = e.target.closest && e.target.closest('.useC'); if (!b) return; const c = (window.ffCons || {})[b.dataset.u]; if (!c) return;
-    try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ required: c.keys, th: c.th, tfs: c.tfs }) })); b.textContent = 'Now used by the paper account'; b.disabled = true; } catch (err) { b.textContent = err.message; } };
-  $('ffOut').addEventListener('click', useCons); $('thOut').addEventListener('click', useCons);
-  $('ffRun').onclick = async () => { $('ffRun').disabled = true; $('ffOut').textContent = 'Testing every filter combination. This can take a minute...'; try { ffDraw(await api('/api/filterfinder', { method: 'POST' })); } catch (e) { $('ffOut').textContent = e.message; } $('ffRun').disabled = false; };
-  const REQ = [['trend', 'Trend (EMA50/EMA200)'], ['super', 'Supertrend agrees'], ['htf', 'Higher timeframe agrees'], ['vwap', 'VWAP side'], ['rsi', 'RSI has room'], ['vol', 'Volume above average'], ['conf', 'Confluence score'], ['rr', 'Reward:risk'], ['session', 'US regular session']];
-  $('reqList').innerHTML = REQ.map(([k, n]) => `<label class="small" style="display:block;margin:4px 0"><input type="checkbox" class="reqCb" value="${k}"> ${n}</label>`).join('');
-  const reqSave = async () => { const body = { required: [...document.querySelectorAll('.reqCb:checked')].map((x) => x.value), th: { vol: Number($('thVol').value), conf: Number($('thConf').value), rr: Number($('thRR').value) } }; try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })); } catch {} };
-  document.querySelectorAll('.reqCb').forEach((x) => { x.onchange = reqSave; }); ['thVol', 'thConf', 'thRR'].forEach((id) => { $(id).onchange = reqSave; });
-  $('thOut').addEventListener('click', async (e) => { const a = e.target.closest && e.target.closest('.useT'); if (!a) return; e.preventDefault(); const g = ((window.thRes || {})[a.dataset.u] || [])[Number(a.dataset.k)]; if (!g) return;
-    try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ required: g.keys, th: g.th }) })); a.textContent = 'applied'; } catch (err) { a.textContent = err.message; } });
-  $('thOut').addEventListener('click', async (e) => { const a = e.target.closest && e.target.closest('.useF'); if (!a) return; e.preventDefault(); const g = (window.ffRes[a.dataset.u] || [])[Number(a.dataset.k)]; if (!g) return;
-    try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ required: g.keys, th: g.th }) })); a.textContent = 'applied to the paper account'; } catch (err) { a.textContent = err.message; } });
-  $('thTest').onclick = async () => {
-    const pool = [...document.querySelectorAll('.reqCb:checked')].map((x) => x.value);
-    $('thTest').disabled = true; $('thOut').textContent = 'Testing every combination of the ticked filters' + (pool.length ? ' (' + pool.length + ')' : ' (none ticked, so all 9)') + '...';
-    try { ffDraw(await api('/api/filterfinder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pool }) }), $('thOut')); }
-    catch (e) { $('thOut').textContent = e.message; } $('thTest').disabled = false; };
-  $('pbStart').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ startBalance: Number($('pbStart').value) }) })); } catch {} };
-  $('pbReset').onclick = async () => { if (!confirm('Erase all paper bot results?')) return; try { pbDraw(await api('/api/paperbot/reset', { method: 'POST' })); } catch {} };
-  const btDraw = (r) => {
-    const m = (v) => (v >= 0 ? '+' : '-') + '$' + Math.abs(v).toFixed(2), pct = (v) => (v == null ? 'n/a' : (v * 100).toFixed(0) + '%');
-    const a = r.assumptions, cov = r.coverage.filter((c) => c.from);
-    const spark = r.curve.length > 1 ? (() => { const lo = Math.min(0, ...r.curve), hi = Math.max(0, ...r.curve), W = 300, H = 60, y = (v) => H - ((v - lo) / ((hi - lo) || 1)) * H; return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:60px;background:#0f151c;border-radius:8px"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#2a3441" stroke-dasharray="3"/><polyline fill="none" stroke="${r.net >= 0 ? '#3ddc84' : '#ff6b6b'}" stroke-width="2" points="${r.curve.map((v, i) => `${(i / (r.curve.length - 1) * W).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/></svg>`; })() : '';
-    const grp = (t, g) => g.length ? `<div style="margin-top:8px"><b>${t}</b><br>${g.map((x) => `<span class="mut">${esc(x.key)}</span> ${x.n} trades, ${pct(x.winRate)} wins, <b class="${x.net >= 0 ? 'win' : 'loss'}">${m(x.net)}</b>`).join('<br>')}</div>` : '';
-    $('btOut').innerHTML = r.trades ? `Net <b class="${r.net >= 0 ? 'win' : 'loss'}">${m(r.net)}</b> over ${r.days} days<br><span class="mut">Without fees and slippage: <b class="${r.noCosts.net >= 0 ? 'win' : 'loss'}">${m(r.noCosts.net)}</b> (costs took ${m(Math.round((r.noCosts.net - r.net) * 100) / 100).replace('+', '')})</span><br><span class="mut">${r.stats && r.stats.avgWinR != null && r.stats.avgLossR != null ? `Avg win ${r.stats.avgWinR}R (${m(r.stats.avgWin)}), avg loss ${r.stats.avgLossR}R (${m(r.stats.avgLoss)}). You need a ${(r.stats.breakEvenWinRate * 100).toFixed(0)}% win rate to break even; you got ${pct(r.winRate)}.<br>` : ''}${r.trades} trades from ${r.signals} signals · win rate ${pct(r.winRate)} · avg ${r.avgR}R · profit factor ${r.profitFactor ?? 'n/a'} · max drawdown $${r.maxDrawdown.toFixed(2)} · best day ${m(r.bestDay)} · worst day ${m(r.worstDay)}</span>${spark}`
-      + grp('By market', r.byMarket) + grp('By timeframe', r.byTimeframe) + grp('By setup', r.bySetup)
-      + `<div style="margin-top:8px" class="mut"><b>Not taken:</b> ${Object.entries(r.skipped).map(([k, v]) => `${v} (${esc(k)})`).join(', ') || 'none'}</div>`
-      + `<div style="margin-top:8px" class="mut">Assumptions: $${a.riskUsd} risk, min ${a.minRR}:1, ${a.maxContracts} contract max, ${a.maxOpen} open at once, ${a.maxTradesPerDay} trades/day, $${a.maxDailyLoss} daily loss, $${a.fee} fee, ${a.slipTicks} tick slippage. Data covers ${cov.length ? new Date(Math.min(...cov.map((c) => c.from))).toLocaleDateString() + ' to ' + new Date(Math.max(...cov.map((c) => c.to))).toLocaleDateString() : 'nothing'}. If a candle touches stop and target, the stop counts first. This replay does not hide setups the live scanner hides, free data may be delayed or thin, and past results do not predict future results.</div>`
-      + `<div style="margin-top:8px"><b>Latest trades</b></div>` + r.recent.slice(0, 15).map((x) => `<div class="list-item" style="cursor:default"><div><b>${esc(x.name)}</b> ${esc(x.tf)} <span class="badge ${x.dir}">${x.dir}</span><br><span class="mut">${esc(x.label)} · ${new Date(x.t).toLocaleString()}</span></div><div style="text-align:right"><b class="${x.pnl >= 0 ? 'win' : 'loss'}">${m(x.pnl)}</b><br><span class="mut">${x.qty}x ${x.status}</span></div></div>`).join('')
-      : `No trades qualified in this period (${r.signals} signals found${Object.keys(r.skipped).length ? '; not taken: ' + Object.entries(r.skipped).map(([k, v]) => `${v} ${esc(k)}`).join(', ') : ''}). Try more days, more timeframes, or a lower minimum reward:risk.`;
-  };
-  $('btRun').onclick = async () => {
-    $('btRun').disabled = true; $('btOut').textContent = 'Running backtest...';
-    try { btDraw(await api('/api/backtest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ days: Number($('btDays').value), markets: [...selMarkets], tfs: [...selTfs] }) })); }
-    catch (e) { $('btOut').textContent = e.message; }
-    $('btRun').disabled = false;
-  };
   // ---- Auto-trade panel ----
   let brPin = ''; try { brPin = localStorage.getItem('brpin') || ''; } catch {}
   const brCall = async (path, method = 'GET', body) => {
@@ -666,13 +551,12 @@ async function checkFollow() {
     $('dTitle').textContent = id ? $(id).dataset.title : 'Menu';
     $('drawer').scrollTo(0, 0);
     if (id === 'pConnect') { loadAlerts(); loadFeed(); }
-    if (id === 'pPaper') { loadPaper(); pbLoad(); }
     if (id === 'pBroker' && brPin) brRefresh();
     if (id === 'pNotify') $('tgStatus').textContent = cfg.telegram ? 'Telegram is on. Alerts will send to your bot chat.' : 'Telegram is not set up yet.';
   };
   const menu = (open) => { if (open) showPanel(null); $('drawer').classList.toggle('open', open); $('backdrop').classList.toggle('open', open); $('drawer').setAttribute('aria-hidden', String(!open)); document.body.style.overflow = open ? 'hidden' : ''; };
   document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('.info'); if (t) { const x = $(t.dataset.i); if (x) x.hidden = !x.hidden; } });
-  document.querySelectorAll('.mitem').forEach((b) => { b.onclick = () => showPanel(b.dataset.panel); });
+  document.querySelectorAll('.mitem').forEach((b) => { b.onclick = () => (b.dataset.panel === 'tester' ? window.openTester() : showPanel(b.dataset.panel)); });
   $('backMenu').onclick = () => showPanel(null);
   const tgCall = async (btn, path, opts, fmtOk) => {
     $('tgOut').textContent = 'Working...'; btn.disabled = true;
@@ -690,5 +574,34 @@ async function checkFollow() {
   runScan(false);
 })();
 </script>
+<div id="tester" hidden>
+  <div class="thead"><button class="sm" id="tBack">&lsaquo; Back</button><b id="tTitle">Paper Trading</b><span></span></div>
+  <div id="tvMain">
+    <div class="resbox">
+      <div class="row"><b>Results</b><span class="small mut" id="tResSum"></span></div>
+      <div class="actions"><label class="small mut">Look back <select id="tDays"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">365 days</option></select></label><button class="sm" id="tRun">Run test</button><button class="sm" id="tPresets">Preset bots</button></div>
+      <div id="tRes" class="small" style="margin-top:10px">Pick your settings below and press Run test. It replays history with those exact rules.</div>
+    </div>
+    <div id="tBoxes"></div>
+    <div class="resbox">
+      <div class="row"><b>Save bot</b></div>
+      <div class="small mut" id="tEditNote" style="margin-top:4px"></div>
+      <div class="actions"><input type="text" id="tName" maxlength="40" placeholder="Bot name" style="flex:1;min-width:140px;background:#0f151c;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px"></div>
+      <div class="actions"><button class="sm" id="tSave">Save bot</button><button class="sm" id="tSaveNew" hidden>Save as new bot</button><button class="sm" id="tNew">Start over</button></div>
+      <div class="small mut" id="tSaveMsg" style="margin-top:6px"></div>
+    </div>
+    <h2>Saved bots<span class="small mut" id="tBotsCnt" style="margin-left:8px;font-weight:400"></span></h2>
+    <div id="tBots"></div>
+    <h2>Trades you took</h2>
+    <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
+  </div>
+  <div id="tvPre" hidden><div id="tPresetList"></div></div>
+  <div id="tvBot" hidden>
+    <div class="resbox" id="tBotHead"></div>
+    <div class="actions"><button class="sm" id="tBotEdit">Edit in tester</button><button class="sm" id="tBotReset" style="color:#ff6b6b">Reset results</button><button class="sm" id="tBotDel" style="color:#ff6b6b">Delete bot</button></div>
+    <div id="tBotList" class="small" style="margin-top:10px"></div>
+  </div>
+</div>
+<script src="/tester.js"></script>
 </body>
 </html>

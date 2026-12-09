@@ -14,7 +14,7 @@ import { HTF, rawFeatures, failed } from './filters.js';
 const MAX_HOURS = 12;
 const et = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000, maxOpen = 1, required = [], th = null, onlyTfs = [] }) {
+export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000, maxOpen = 1, required = [], th = null, onlyTfs = [], onlyKinds = [] }) {
   days = Math.min(365, Math.max(1, Math.round(days)));
   const since = Date.now() / 1000 - days * 86400;
   const syms = (markets?.length ? markets : MARKETS.map((m) => m.symbol)).filter((s) => bySymbol.get(s) && CONTRACTS[s]);
@@ -34,6 +34,7 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
         if (h) { while (hp + 1 < h.c.length && h.c[hp + 1].t + hsec <= c[i].t + sec) hp++; }
         if (c[i].t < since) continue;
         for (const s of detect(ctx, i - 1)) {
+          if (onlyKinds.length && !onlyKinds.includes(s.type)) continue;
           if (!signalPrinted(s, c[i])) continue;
           const entry = c[i].c, sign = s.dir === 'long' ? 1 : -1;
           const risk = (entry - s.stop) * sign, reward = (s.target - entry) * sign;

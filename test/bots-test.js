@@ -1,0 +1,26 @@
+// Run: DATA_PROVIDER=demo DATA_DIR=$(mktemp -d) node test/bots-test.js
+import assert from 'node:assert/strict';
+import { getCandles } from '../src/providers.js';
+const B = await import('../src/bots.js'); const A = await import('../src/autotrade.js'); const { runBacktest } = await import('../src/backtestbot.js');
+let n = 0; const ok = (m) => console.log('ok  ', ++n, m);
+const c = await getCandles('NQ=F', '5m'); const k = c.length - 40; const T = (c[k].t + 300) * 1000 + 10000; const entry = c[k].c;
+const mk = (id, extra = {}) => ({ id, status: 'CONFIRMED', symbol: 'NQ=F', name: 'MNQ', tf: '5m', dir: 'long', label: 't', type: 'pullback', rr: 2, entry, stop: entry - 4, target: entry + 8, signal: { closesAt: T - 10000 }, ...extra });
+A.setBrokerConfig({ maxContracts: 3, maxTrades: 5, maxDailyLoss: 1e6 });
+assert.equal(B.listBots().length, 0); assert.equal(B.botScope(), null); ok('starts empty, nothing to scan');
+const a = B.createBot('Alpha', { markets: ['NQ=F'], tfs: ['5m'], minRR: 2, startBalance: 5000 });
+const b = B.createBot('Beta', { markets: ['ES=F'], tfs: ['15m', '1h'], kinds: ['mapull'] });
+assert.equal(B.listBots().length, 2); const sa = B.getBotStats(a).config; assert.equal(sa.name, 'Alpha'); assert.equal(sa.startBalance, 5000); assert.equal(sa.minRR, 2); ok('bots saved with their own config');
+const sc = B.botScope(); assert.deepEqual(sc.markets.sort(), ['ES=F', 'NQ=F']); assert.deepEqual(sc.tfs.sort(), ['15m', '1h', '5m']); ok('scan scope = union of bots');
+const [ba, bb] = B.activeBots();
+await ba.tick([mk('x1'), mk('x2', { rr: 1.6 }), mk('x3', { symbol: 'ES=F' })], 1e6, T);
+await bb.tick([mk('x1')], 1e6, T);
+assert.equal(B.getBotStats(a).trades.length, 1); assert.equal(B.getBotStats(a).trades[0].id, 'x1'); assert.equal(B.getBotStats(b).trades.length, 0); ok('market, rr and timeframe rules decide what each bot sees');
+B.updateBot(b, { markets: ['NQ=F'], tfs: ['5m'], kinds: ['pullback'], enabled: false });
+await bb.tick([mk('y1')], 1e6, T); assert.equal(B.getBotStats(b).trades.length, 0); assert.equal(B.activeBots().length, 1); ok('switched-off bot takes nothing and leaves the scope');
+B.updateBot(b, { enabled: true }); await bb.tick([mk('y1')], 1e6, T); assert.equal(B.getBotStats(b).trades.length, 1); ok('own account per bot');
+B.updateBot(a, { name: 'Alpha 2', leverage: { 'NQ=F': 0.0001 } }); assert.equal(B.listBots()[0].name, 'Alpha 2'); ok('rename and leverage saved');
+B.resetBot(a); assert.equal(B.getBotStats(a).trades.length, 0); assert.equal(B.getBotStats(b).trades.length, 1); ok('reset only touches one bot');
+assert.ok(B.deleteBot(a)); assert.equal(B.listBots().length, 1); assert.equal(B.getBotStats(a), null); ok('delete');
+const r = await runBacktest({ markets: ['NQ=F'], tfs: ['5m'], onlyKinds: ['pullback'], days: 30, cfg: { maxTrades: 5, maxDailyLoss: 1e6, maxContracts: 3 } });
+assert.ok(r.recent.every((t) => t.label === 'Trend pullback to EMA') && r.coverage.length === 1); ok('backtest honours setup types (' + r.trades + ' trades)');
+console.log(n + ' bot checks passed'); process.exit(0);
