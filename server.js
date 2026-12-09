@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARKETS, TIMEFRAMES } from './src/markets.js';
+import { setMinRR } from './src/setups.js';
 import { providerName } from './src/providers.js';
 import { scan } from './src/scanner.js';
 import { addAlert, listAlerts } from './src/tv.js';
@@ -50,6 +51,7 @@ app.get('/api/config', (_req, res) => {
 // markets / tfs limit the background scan that feeds Telegram, so alerts follow what you picked in the app.
 const stored = load('settings.json', null);
 const settings = { minRR: 1.5, markets: null, tfs: null, risk: 100, follow: true, auto: true, ...(stored || {}) };
+setMinRR(settings.minRR);
 const knownSyms = new Set(MARKETS.map((m) => m.symbol)), knownTfs = new Set(Object.keys(TIMEFRAMES));
 const applyRR = (r) => {
   const setups = r.setups.filter((x) => x.rr >= settings.minRR);
@@ -62,6 +64,7 @@ app.post('/api/settings', (req, res) => {
     const v = Number(b.minRR);
     if (!Number.isFinite(v) || v < 1 || v > 10) return res.status(400).json({ error: 'minRR must be between 1 and 10' });
     settings.minRR = Math.round(v * 10) / 10;
+    setMinRR(settings.minRR);
   }
   if (Array.isArray(b.markets)) settings.markets = b.markets.filter((x) => knownSyms.has(x));
   if (Array.isArray(b.tfs)) settings.tfs = b.tfs.filter((x) => knownTfs.has(x));

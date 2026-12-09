@@ -58,6 +58,11 @@ export function signalText(setup) {
   return `Next candle must close below ${fmt(setup.trigger)} as a red candle, closing in the bottom 40% of its range, without trading above ${fmt(setup.stop)}.`;
 }
 
+// Smallest reward-to-risk a plan may have. The user's Trade settings set it (1 to 10); targets stretch to meet it.
+let MIN_RR = 1.5;
+export function setMinRR(v) { const n = Number(v); MIN_RR = Number.isFinite(n) ? Math.min(10, Math.max(1, n)) : 1.5; }
+export const getMinRR = () => MIN_RR;
+
 function buildPlan(dir, bar, levels, a, stopOverride, targetOverride) {
   const s = dir === 'long' ? 1 : -1;
   const entry = bar.c;
@@ -68,15 +73,16 @@ function buildPlan(dir, bar, levels, a, stopOverride, targetOverride) {
   const ahead = levels
     .filter((L) => (dir === 'long' ? L.price > entry : L.price < entry))
     .sort((x, y) => Math.abs(x.price - entry) - Math.abs(y.price - entry));
-  if (ahead.length && Math.abs(ahead[0].price - entry) < 1.5 * risk) return null; // a level is in the way
-  const far = ahead.find((L) => Math.abs(L.price - entry) <= 3 * risk);
-  let target = far ? far.price - s * 0.1 * a : entry + s * 2 * risk;
+  if (ahead.length && Math.abs(ahead[0].price - entry) < MIN_RR * risk) return null; // a level is in the way
+  const reach = Math.max(3, MIN_RR + 1);
+  const far = ahead.find((L) => Math.abs(L.price - entry) <= reach * risk);
+  let target = far ? far.price - s * 0.1 * a : entry + s * Math.max(2, MIN_RR) * risk;
   if (targetOverride != null) {
     const moved = (targetOverride - entry) * s;
-    if (moved >= 1.5 * risk) target = entry + s * Math.min(moved, 3 * risk); // measured move, capped at 3R
+    if (moved >= MIN_RR * risk) target = entry + s * Math.min(moved, reach * risk); // measured move, capped
   }
   const rr = Math.abs(target - entry) / risk;
-  if (rr < 1.5) return null;
+  if (rr < MIN_RR - 1e-9) return null;
   return { entry, stop, target, risk, rr };
 }
 

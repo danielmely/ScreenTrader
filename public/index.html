@@ -127,7 +127,7 @@
     <div class="small" style="margin-top:10px"><label><input type="checkbox" id="auto" checked> Auto-scan after each candle close</label></div>
     <h2 style="margin-top:14px">Minimum risk : reward</h2>
     <div class="small mut">Only show (and send to Telegram) setups whose reward is at least this many times the risk.</div>
-    <div class="actions" style="margin-top:10px"><span class="small mut">At least 1 :</span><input type="number" id="minRR" min="1.5" max="10" step="0.5" value="1.5"><span class="small mut" id="rrMsg"></span></div>
+    <div class="actions" style="margin-top:10px"><span class="small mut">At least 1 :</span><input type="number" id="minRR" min="1" max="10" step="0.1" value="1.5"><span class="small mut" id="rrMsg"></span></div>
     <h2 style="margin-top:14px">Paper trade risk</h2>
     <div class="actions"><span class="small mut">Risk $ per trade</span><input type="number" id="riskDefault" min="1" value="100"></div>
     <div class="small mut" id="setMsg" style="margin-top:10px"></div>
@@ -409,7 +409,7 @@ function syncSettings() {
   }, 400);
 }
 $('minRR').onchange = () => {
-  const v = Math.min(10, Math.max(1.5, Number($('minRR').value) || 1.5));
+  const v = Math.min(10, Math.max(1, Number($('minRR').value) || 1.5));
   $('minRR').value = v; store.set('minRR', v); syncSettings();
   setTimeout(() => { if (!$('scanBtn').disabled) runScan(false); }, 900);
 };
