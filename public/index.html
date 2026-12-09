@@ -133,6 +133,10 @@
     <div class="infotext" id="iBt" hidden>Replays recent history through the same rules, using the markets and timeframes selected in Trade Settings plus your risk, minimum reward:risk, limits, fees and slippage. Limits come from the Auto-Trade panel.</div>
     <div class="actions" style="margin-top:10px"><select id="btDays"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="365">Last 365 days</option></select><button class="sm" id="btRun">Run backtest</button></div>
     <div id="btOut" class="small" style="margin-top:10px"></div>
+    <h2 style="margin-top:18px">Strategy finder<i class="info" data-i="iSf">i</i></h2>
+    <div class="infotext" id="iSf" hidden>Tests every setup on every timeframe and market over up to a year (5m, 15m and 30m data only goes back about 60 days), net of your fees and slippage, in R. Each group is scored on an earlier period and on a later period it was not picked from, plus how many separate quarters made money. "Robust" means positive in both periods and in at least 3 of 4 quarters. With this many combinations some will look good by luck, so treat results as leads to confirm with paper trading, not guarantees.</div>
+    <div class="actions" style="margin-top:10px"><button class="sm" id="sfRun">Find best strategies</button></div>
+    <div id="sfOut" class="small" style="margin-top:10px"></div>
     <h2 style="margin-top:18px">Trades you took</h2>
     <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
   </section>
@@ -559,6 +563,18 @@ async function checkFollow() {
   $('pbOn').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: $('pbOn').checked }) })); } catch {} };
   $('pbMin').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minOne: $('pbMin').checked }) })); } catch {} };
   $('pbMaxOpen').onchange = async () => { const v = Math.min(10, Math.max(1, Math.round(Number($('pbMaxOpen').value) || 1))); try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maxOpen: v }) })); } catch {} };
+  const sfDraw = (r) => {
+    const f = (v) => (v == null ? 'n/a' : (v >= 0 ? '+' : '') + v + 'R');
+    const row = (g) => `<div class="list-item" style="cursor:default"><div><b>${esc(g.key)}</b><br><span class="mut">${g.all.n} trades · win ${g.all.win}% · quarters up ${g.quartersPositive}/${g.quartersTested}</span></div><div style="text-align:right">Later period <b class="${g.outOfSample.exp > 0 ? 'win' : 'loss'}">${f(g.outOfSample.exp)}</b><br><span class="mut">earlier ${f(g.inSample.exp)}</span></div></div>`;
+    if (!r.tested) { $('sfOut').innerHTML = esc(r.note || 'No signals found.'); return; }
+    const b = r.baseline;
+    $('sfOut').innerHTML = `<div class="mut">${r.tested} signals over ${r.days} days across ${r.combos} setup/timeframe groups. Average per trade after costs: <b class="${b.exp > 0 ? 'win' : 'loss'}">${f(b.exp)}</b>, win rate ${b.win}%.</div>`
+      + `<h2 style="margin-top:12px">${r.robust.length ? 'Robust strategies' : 'No robust strategy found'}</h2>` + (r.robust.length ? r.robust.map(row).join('') : '<div class="mut">Nothing was profitable in both periods and in most quarters after costs.</div>')
+      + `<h2 style="margin-top:12px">Best by later period</h2>` + r.top.slice(0, 6).map(row).join('')
+      + `<h2 style="margin-top:12px">Worst</h2>` + r.worst.slice(0, 3).map(row).join('')
+      + `<div class="mut" style="margin-top:8px">Fee $${r.assumptions.fee}, ${r.assumptions.slipTicks} tick slippage, min ${r.assumptions.minRR}:1. R is measured on one contract's own risk, so results do not depend on your risk setting.</div>`;
+  };
+  $('sfRun').onclick = async () => { $('sfRun').disabled = true; $('sfOut').textContent = 'Testing every setup. This can take a minute...'; try { sfDraw(await api('/api/strategyfinder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ days: 365 }) })); } catch (e) { $('sfOut').textContent = e.message; } $('sfRun').disabled = false; };
   $('pbStart').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ startBalance: Number($('pbStart').value) }) })); } catch {} };
   $('pbReset').onclick = async () => { if (!confirm('Erase all paper bot results?')) return; try { pbDraw(await api('/api/paperbot/reset', { method: 'POST' })); } catch {} };
   const btDraw = (r) => {

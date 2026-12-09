@@ -15,6 +15,7 @@ import { load, save } from './src/store.js';
 import { brokerConfigured } from './src/broker.js';
 import { status as brokerStatus, brokerConfig, setBrokerConfig, setArmed, testConnection, flattenNow, maybeTrade, runnerPoll, runnerReport, route } from './src/autotrade.js';
 import { runBacktest } from './src/backtestbot.js';
+import { findStrategies } from './src/strategyfinder.js';
 import { paperBotConfig, paperBotTick, paperBotStats, setPaperBotConfig, resetPaperBot, resolvePaperBot } from './src/paperbot.js';
 import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
 
@@ -187,6 +188,12 @@ if (process.env.AUTO_SCAN !== '0' && (telegramEnabled() || brokerConfigured() ||
 }
 
 let btBusy = false;
+app.post('/api/strategyfinder', async (req, res) => {
+  if (btBusy) return res.status(429).json({ error: 'A backtest or search is already running.' });
+  btBusy = true;
+  try { res.json(await findStrategies({ days: Number((req.body || {}).days) || 365, minRR: settings.minRR, fee: settings.fee, slipTicks: settings.slipTicks })); }
+  catch (e) { res.status(500).json({ error: e.message }); } finally { btBusy = false; }
+});
 app.post('/api/backtest', async (req, res) => {
   if (btBusy) return res.status(429).json({ error: 'A backtest is already running.' });
   btBusy = true;
