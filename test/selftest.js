@@ -74,6 +74,10 @@ assert.equal(normalizeTvInterval('1'), '1m');
 assert.equal(normalizeTvInterval('3'), null);
 ok('TradingView mapping');
 
+// every futures market has an embeddable chart symbol (CME/CBOT futures cannot be embedded for free)
+for (const m of MARKETS) if (m.type === 'futures') assert.ok(m.chart && !/^(CME|CBOT|NYMEX|COMEX)/.test(m.chart), `${m.symbol} chart`);
+ok('chart symbols');
+
 // 5) Full scan over every market and timeframe
 {
   const r = await scan([], []);

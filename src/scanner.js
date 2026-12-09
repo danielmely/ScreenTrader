@@ -65,7 +65,7 @@ export async function analyze(market, tfKey, { force = false } = {}) {
       const sampleOk = !!st && st.with.n >= MIN_SAMPLE;
       const id = `${market.symbol}|${tfKey}|${s.type}|${s.dir}|${s.barTime}`;
       return {
-        id, symbol: market.symbol, name: market.name, mkType: market.type, tv: market.tv, tf: tfKey, tvInterval: tf.tv,
+        id, symbol: market.symbol, name: market.name, mkType: market.type, tv: market.tv, chart: market.chart || market.tv, tf: tfKey, tvInterval: tf.tv,
         status, type: s.type, label: s.label, dir: s.dir, barTime: s.barTime,
         entry: s.entry, stop: s.stop, target: s.target, rr: s.rr, trigger: s.trigger,
         confluence, reasons, tvAgree: !!tvHit, tvFeed: !!snap, lastClose: c[n - 1].c,

@@ -80,6 +80,7 @@
   <section class="card" id="chartCard" hidden>
     <h2>Chart</h2>
     <div id="tv_chart"></div>
+    <div class="small mut" id="chartNote" style="margin-top:6px"></div>
   </section>
 
   <section class="card" id="otherCard" hidden>
@@ -247,10 +248,11 @@ function renderOthers() {
 
 let tvLoaded = null, curChartKey = '';
 function loadChart(s) {
-  const key = s.tv + '|' + s.tvInterval;
+  $('chartNote').textContent = s.mkType === 'futures' ? 'Futures cannot be embedded for free, so this chart shows the closest index/commodity CFD. Prices differ slightly from the futures contract.' : '';
+  const key = s.chart + '|' + s.tvInterval;
   if (key === curChartKey) return;
   curChartKey = key;
-  const make = () => { $('tv_chart').innerHTML = '<div id="tvw" style="height:100%"></div>'; new TradingView.widget({ autosize: true, symbol: s.tv, interval: s.tvInterval, theme: 'dark', style: '1', locale: 'en', hide_side_toolbar: true, allow_symbol_change: false, container_id: 'tvw' }); };
+  const make = () => { $('tv_chart').innerHTML = '<div id="tvw" style="height:100%"></div>'; new TradingView.widget({ autosize: true, symbol: s.chart, interval: s.tvInterval, theme: 'dark', style: '1', locale: 'en', hide_side_toolbar: true, allow_symbol_change: false, container_id: 'tvw' }); };
   if (window.TradingView) return make();
   if (!tvLoaded) tvLoaded = new Promise((res, rej) => { const el = document.createElement('script'); el.src = 'https://s3.tradingview.com/tv.js'; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
   tvLoaded.then(make).catch(() => { $('tv_chart').innerHTML = '<div class="small mut" style="padding:20px">TradingView chart could not load.</div>'; });

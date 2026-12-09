@@ -1,18 +1,20 @@
 // Markets and timeframes the scanner knows about.
+// `chart` is the symbol shown in the embedded TradingView widget: CME/CBOT futures cannot be embedded for free,
+// so futures show the closest free CFD instead. Forex charts use `tv` directly.
 // `symbol` is the Yahoo Finance symbol used for data; `tv` is the TradingView symbol used for the chart widget
 // and for matching incoming TradingView alerts.
 
 export const MARKETS = [
   // Futures (continuous front month)
-  { symbol: 'ES=F', name: 'E-mini S&P 500', type: 'futures', tv: 'CME_MINI:ES1!' },
-  { symbol: 'NQ=F', name: 'E-mini Nasdaq 100', type: 'futures', tv: 'CME_MINI:NQ1!' },
-  { symbol: 'YM=F', name: 'E-mini Dow', type: 'futures', tv: 'CBOT_MINI:YM1!' },
-  { symbol: 'RTY=F', name: 'E-mini Russell 2000', type: 'futures', tv: 'CME_MINI:RTY1!' },
-  { symbol: 'CL=F', name: 'Crude Oil', type: 'futures', tv: 'NYMEX:CL1!' },
-  { symbol: 'GC=F', name: 'Gold', type: 'futures', tv: 'COMEX:GC1!' },
-  { symbol: 'SI=F', name: 'Silver', type: 'futures', tv: 'COMEX:SI1!' },
-  { symbol: 'NG=F', name: 'Natural Gas', type: 'futures', tv: 'NYMEX:NG1!' },
-  { symbol: '6E=F', name: 'Euro FX futures', type: 'futures', tv: 'CME:6E1!' },
+  { symbol: 'ES=F', name: 'E-mini S&P 500', type: 'futures', tv: 'CME_MINI:ES1!', chart: 'OANDA:SPX500USD' },
+  { symbol: 'NQ=F', name: 'E-mini Nasdaq 100', type: 'futures', tv: 'CME_MINI:NQ1!', chart: 'OANDA:NAS100USD' },
+  { symbol: 'YM=F', name: 'E-mini Dow', type: 'futures', tv: 'CBOT_MINI:YM1!', chart: 'OANDA:US30USD' },
+  { symbol: 'RTY=F', name: 'E-mini Russell 2000', type: 'futures', tv: 'CME_MINI:RTY1!', chart: 'OANDA:US2000USD' },
+  { symbol: 'CL=F', name: 'Crude Oil', type: 'futures', tv: 'NYMEX:CL1!', chart: 'TVC:USOIL' },
+  { symbol: 'GC=F', name: 'Gold', type: 'futures', tv: 'COMEX:GC1!', chart: 'OANDA:XAUUSD' },
+  { symbol: 'SI=F', name: 'Silver', type: 'futures', tv: 'COMEX:SI1!', chart: 'OANDA:XAGUSD' },
+  { symbol: 'NG=F', name: 'Natural Gas', type: 'futures', tv: 'NYMEX:NG1!', chart: 'OANDA:NATGASUSD' },
+  { symbol: '6E=F', name: 'Euro FX futures', type: 'futures', tv: 'CME:6E1!', chart: 'FX:EURUSD' },
   // Forex
   { symbol: 'EURUSD=X', name: 'EUR/USD', type: 'forex', tv: 'FX:EURUSD' },
   { symbol: 'GBPUSD=X', name: 'GBP/USD', type: 'forex', tv: 'FX:GBPUSD' },
