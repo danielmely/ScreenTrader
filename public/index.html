@@ -80,18 +80,18 @@
 </head>
 <body>
 <header>
+  <div class="hbar"><button class="menubtn" id="menuBtn" aria-label="Menu">&#9776;</button><div class="sub" id="status">ready</div></div>
   <h1>Screen<span>Trader</span></h1>
-  <div class="hbar"><div class="sub" id="status">ready</div><button class="menubtn" id="menuBtn" aria-label="Menu">&#9776;</button></div>
 </header>
 <div id="backdrop"></div>
 <aside id="drawer" aria-hidden="true">
   <div class="dhead"><b id="dTitle">Menu</b><div><button class="sm" id="backMenu" hidden>Back</button> <button class="sm" id="closeMenu">Close</button></div></div>
   <div id="menuList">
-    <button class="mitem" data-panel="pConnect">Connect TradingView<span>&rsaquo;</span></button>
-    <button class="mitem" data-panel="pPaper">Paper trades<span>&rsaquo;</span></button>
-    <button class="mitem" data-panel="pNotify">Notifications<span>&rsaquo;</span></button>
-    <button class="mitem" data-panel="pBroker">Auto-trade<span>&rsaquo;</span></button>
-    <button class="mitem" data-panel="pSettings">Trade settings<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pConnect">📡 Connect TradingView<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pPaper">📝 Paper Trades<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pNotify">🔔 Notifications<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pBroker">🤖 Auto-Trade<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pSettings">⚙️ Trade Settings<span>&rsaquo;</span></button>
   </div>
   <section class="panel" id="pConnect" data-title="Connect TradingView" hidden>
     <div class="small mut">TradingView has no login API, so it connects through alerts. In TradingView, create an alert on any chart or indicator, turn on <b>Webhook URL</b>, and paste this URL:</div>
@@ -113,7 +113,7 @@
     <div id="alerts" class="small mut">None yet.</div>
     
   </section>
-  <section class="panel" id="pPaper" data-title="Paper trades" hidden>
+  <section class="panel" id="pPaper" data-title="Paper Trades" hidden>
     <div id="pbAcct" class="acct"></div>
     <div class="actions" style="margin:8px 0"><label class="small">Starting balance $ <input type="number" id="pbStart" min="100" step="100" style="width:100px"></label></div>
     <div class="small mut">A fake account fed only by the data from your feed. Every confirmed signal that passes your rules is traded automatically, and the ones skipped are listed with the reason. A simulated bot that follows the same rules as the auto-trader (confirmed signals only, fresh within 2 minutes, your risk per trade, max contracts, trades per day, daily loss, one position at a time) and takes every signal that passes. No real orders. Results use real candles; if a candle touches both stop and target the stop counts first.</div>
@@ -131,7 +131,7 @@
     <h2 style="margin-top:18px">Trades you took</h2>
     <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
   </section>
-  <section class="panel" id="pSettings" data-title="Trade settings" hidden>
+  <section class="panel" id="pSettings" data-title="Trade Settings" hidden>
     <div class="small mut">Everything here is saved and restored every time you open the app. Telegram alerts only cover the markets and timeframes you pick here.</div>
     <details class="dd"><summary><span>Futures<span class="cnt" id="cntFut"></span></span></summary>
       <div class="body"><div class="chips" id="fut"></div><div class="small"><a href="#" data-all="futures" style="color:var(--acc)">all/none</a></div></div></details>
@@ -160,7 +160,7 @@
     <div class="small mut" id="tgOut" style="margin-top:10px"></div>
     <div class="small mut" style="margin-top:12px">Setup: message your bot once in Telegram, tap Find my chat ID, then add two variables on the server: TELEGRAM_BOT_TOKEN (from BotFather) and TELEGRAM_CHAT_ID. Keep the token private. Optional: NOTIFY_MIN_EV (default 0.05) sets how strong the backtest edge must be for waiting setups; confirmed signals always send.</div>
   </section>
-  <section class="panel" id="pBroker" data-title="Auto-trade" hidden>
+  <section class="panel" id="pBroker" data-title="Auto-Trade" hidden>
     <div class="small mut">Connects to your AMP account through Tradovate. When armed, the bot enters only on a confirmed signal candle (closed within the last 2 minutes), places a stop and target, and sizes by your risk per trade. It always starts disarmed after a restart.</div>
     <div class="small" id="brStatus" style="margin:10px 0">Enter your PIN to continue.</div>
     <div class="actions"><input id="brPin" type="password" placeholder="Server PIN" autocomplete="off" style="flex:1"><button class="sm" id="brUnlock">Unlock</button></div>
