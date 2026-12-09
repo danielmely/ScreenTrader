@@ -50,26 +50,68 @@
   input[type=number] { width:90px; background:#0f151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px; font-size:14px; }
   .actions { display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
   .win { color:var(--up); } .loss { color:var(--dn); }
+  .hbar { display:flex; align-items:center; gap:10px; }
+  .menubtn { background:#0f151c; color:var(--txt); border:1px solid var(--line); border-radius:10px; width:38px; height:34px; font-size:20px; line-height:1; padding:0; }
+  details.dd { border:1px solid var(--line); border-radius:12px; background:#0f151c; margin:8px 0; }
+  details.dd > summary { list-style:none; cursor:pointer; padding:11px 12px; display:flex; align-items:center; justify-content:space-between; font-size:14px; font-weight:600; }
+  details.dd > summary::-webkit-details-marker { display:none; }
+  details.dd > summary .cnt { color:var(--mut); font-weight:400; font-size:12px; margin-left:8px; }
+  details.dd > summary::after { content:''; width:8px; height:8px; border-right:2px solid var(--mut); border-bottom:2px solid var(--mut); transform:rotate(45deg); margin:-4px 4px 0 10px; transition:transform .15s; flex:none; }
+  details.dd[open] > summary::after { transform:rotate(-135deg); margin-top:4px; }
+  details.dd > .body { padding:0 12px 6px; }
+  #backdrop { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:40; opacity:0; pointer-events:none; transition:opacity .2s; }
+  #backdrop.open { opacity:1; pointer-events:auto; }
+  #drawer { position:fixed; top:0; left:0; z-index:50; width:min(92vw,420px); height:100vh; height:100dvh; background:var(--bg); border-right:1px solid var(--line); transform:translateX(-102%); transition:transform .2s; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:14px 12px calc(80px + env(safe-area-inset-bottom)); }
+  #drawer.open { transform:none; }
+  #drawer .dhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  #drawer .dhead b { font-size:16px; }
 </style>
 </head>
 <body>
 <header>
   <h1>Screen<span>Trader</span></h1>
-  <div class="sub" id="status">ready</div>
+  <div class="hbar"><div class="sub" id="status">ready</div><button class="menubtn" id="menuBtn" aria-label="Menu">&#9776;</button></div>
 </header>
+<div id="backdrop"></div>
+<aside id="drawer" aria-hidden="true">
+  <div class="dhead"><b>Menu</b><button class="sm" id="closeMenu">Close</button></div>
+  <details class="dd" id="ddConnect">
+    <summary>Connect TradingView</summary>
+    <div class="body" id="connectBody">
+    <div class="small mut">TradingView has no login API, so it connects through alerts. In TradingView, create an alert on any chart or indicator, turn on <b>Webhook URL</b>, and paste this URL:</div>
+    <code id="hookUrl" style="margin-top:8px"></code>
+    <div class="small mut" style="margin-top:8px">Alert message (replace the secret with your WEBHOOK_SECRET). "auto" lets ScreenTrader pick long or short from the direction price was moving when the alert fired. Use "long" or "short" to force it, or add "mode":"fade" to flip auto for reversal levels:</div>
+    <pre>{"secret":"YOUR_WEBHOOK_SECRET","symbol":"{{ticker}}","tf":"{{interval}}","side":"auto","open":{{open}},"price":{{close}},"note":"my level"}</pre>
+    <div class="small mut">When an alert agrees with a scanner setup on the same market and direction (within 90 minutes), that setup gets extra confluence. Webhooks need a paid TradingView plan.</div>
+    <div id="hookWarn" class="err" style="margin-top:6px"></div>
+    <h2 style="margin-top:14px">Feed your TradingView charts</h2>
+    <div class="small mut">Add the ScreenTrader Feed indicator to a chart, enter your webhook secret in its settings, then create one alert on it: Condition "ScreenTrader Feed" then "Any alert() function call", Webhook URL on, same URL as above. Every closed candle from that chart (plus ADX/DI) then flows into the scanner. Do this per chart and timeframe you want fed.</div>
+    <div class="actions"><button class="sm" id="copyPine">Copy Pine script</button><a class="small" style="color:var(--acc)" href="/ScreenTraderFeed.pine" target="_blank">View</a><span class="small mut" id="copyMsg"></span></div>
+    <div id="feedList" class="small mut" style="margin-top:8px">No charts feeding yet.</div>
+    <h2 style="margin-top:14px">Recent alerts</h2>
+    <div id="alerts" class="small mut">None yet.</div>
+    </div>
+  </details>
+  <details class="dd" id="ddPaper">
+    <summary>Paper trades</summary>
+    <div class="body"><div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div></div>
+  </details>
+</aside>
 <main>
   <div id="banner"></div>
 
   <section class="card">
-    <h2>Markets</h2>
-    <div id="markets"></div>
-    <h2 style="margin-top:12px">Timeframes</h2>
-    <div class="chips" id="tfs"></div>
+    <details class="dd"><summary><span>Futures<span class="cnt" id="cntFut"></span></span></summary>
+      <div class="body"><div class="chips" id="fut"></div><div class="small"><a href="#" data-all="futures" style="color:var(--acc)">all/none</a></div></div></details>
+    <details class="dd"><summary><span>Forex<span class="cnt" id="cntFx"></span></span></summary>
+      <div class="body"><div class="chips" id="fx"></div><div class="small"><a href="#" data-all="forex" style="color:var(--acc)">all/none</a></div></div></details>
+    <details class="dd"><summary><span>Timeframes<span class="cnt" id="cntTf"></span></span></summary>
+      <div class="body"><div class="chips" id="tfs"></div><div class="small"><a href="#" data-all="tfs" style="color:var(--acc)">all/none</a></div></div></details>
     <button class="main" id="scanBtn">Scan now</button>
     <div class="small" style="margin-top:10px"><label><input type="checkbox" id="follow" checked> Follow my TradingView chart</label>
       <div class="mut" id="followInfo">Switches to the market and timeframe of the last TradingView alert or Feed candle.</div></div>
     <div class="row small mut" style="margin-top:8px">
-      <label><input type="checkbox" id="auto"> Auto-scan every minute</label>
+      <label><input type="checkbox" id="auto" checked> Auto-scan every minute</label>
       <span id="scanInfo"></span>
     </div>
     <div id="errors" class="err"></div>
@@ -86,27 +128,6 @@
   <section class="card" id="otherCard" hidden>
     <h2>Other setups</h2>
     <div id="others"></div>
-  </section>
-
-  <section class="card">
-    <h2>Paper trades</h2>
-    <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
-  </section>
-
-  <section class="card">
-    <h2>Connect TradingView</h2>
-    <div class="small mut">TradingView has no login API, so it connects through alerts. In TradingView, create an alert on any chart or indicator, turn on <b>Webhook URL</b>, and paste this URL:</div>
-    <code id="hookUrl" style="margin-top:8px"></code>
-    <div class="small mut" style="margin-top:8px">Alert message (replace the secret with your WEBHOOK_SECRET). "auto" lets ScreenTrader pick long or short from the direction price was moving when the alert fired. Use "long" or "short" to force it, or add "mode":"fade" to flip auto for reversal levels:</div>
-    <pre>{"secret":"YOUR_WEBHOOK_SECRET","symbol":"{{ticker}}","tf":"{{interval}}","side":"auto","open":{{open}},"price":{{close}},"note":"my level"}</pre>
-    <div class="small mut">When an alert agrees with a scanner setup on the same market and direction (within 90 minutes), that setup gets extra confluence. Webhooks need a paid TradingView plan.</div>
-    <div id="hookWarn" class="err" style="margin-top:6px"></div>
-    <h2 style="margin-top:14px">Feed your TradingView charts</h2>
-    <div class="small mut">Add the ScreenTrader Feed indicator to a chart, enter your webhook secret in its settings, then create one alert on it: Condition "ScreenTrader Feed" then "Any alert() function call", Webhook URL on, same URL as above. Every closed candle from that chart (plus ADX/DI) then flows into the scanner. Do this per chart and timeframe you want fed.</div>
-    <div class="actions"><button class="sm" id="copyPine">Copy Pine script</button><a class="small" style="color:var(--acc)" href="/ScreenTraderFeed.pine" target="_blank">View</a><span class="small mut" id="copyMsg"></span></div>
-    <div id="feedList" class="small mut" style="margin-top:8px">No charts feeding yet.</div>
-    <h2 style="margin-top:14px">Recent alerts</h2>
-    <div id="alerts" class="small mut">None yet.</div>
   </section>
 
   <p class="small mut" style="text-align:center;padding:10px 20px">Not financial advice. Setups are pattern-based suggestions and past results do not guarantee future results. Paper trade first.</p>
@@ -134,28 +155,32 @@ async function api(path, opts) {
 }
 
 function renderPickers() {
-  const groups = { futures: 'Futures', forex: 'Forex' };
-  let h = '';
-  for (const [type, label] of Object.entries(groups)) {
+  const chip = (m) => `<span class="chip ${selMarkets.has(m.symbol) ? 'on' : ''}" data-m="${esc(m.symbol)}">${esc(m.name)}</span>`;
+  for (const [type, boxId, cntId] of [['futures', 'fut', 'cntFut'], ['forex', 'fx', 'cntFx']]) {
     const ms = cfg.markets.filter((m) => m.type === type);
-    h += `<div class="grp">${label} <a href="#" data-all="${type}" style="color:var(--acc)">all/none</a></div><div class="chips">` +
-      ms.map((m) => `<span class="chip ${selMarkets.has(m.symbol) ? 'on' : ''}" data-m="${esc(m.symbol)}">${esc(m.name)}</span>`).join('') + '</div>';
+    $(boxId).innerHTML = ms.map(chip).join('');
+    $(cntId).textContent = `${ms.filter((m) => selMarkets.has(m.symbol)).length}/${ms.length} selected`;
   }
-  $('markets').innerHTML = h;
   $('tfs').innerHTML = cfg.timeframes.map((t) => `<span class="chip ${selTfs.has(t) ? 'on' : ''}" data-t="${t}">${t}</span>`).join('');
+  $('cntTf').textContent = `${selTfs.size}/${cfg.timeframes.length} selected`;
 }
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-m],[data-t],[data-all],[data-pick],[data-take],[data-del]');
   if (!el) return;
-  if (el.dataset.m) { toggle(selMarkets, el.dataset.m); store.set('markets', [...selMarkets]); renderPickers(); }
-  else if (el.dataset.t) { toggle(selTfs, el.dataset.t); store.set('tfs', [...selTfs]); renderPickers(); }
+  if (el.dataset.m) { toggle(selMarkets, el.dataset.m); store.set('markets2', [...selMarkets]); renderPickers(); }
+  else if (el.dataset.t) { toggle(selTfs, el.dataset.t); store.set('tfs2', [...selTfs]); renderPickers(); }
   else if (el.dataset.all) {
     e.preventDefault();
+    if (el.dataset.all === 'tfs') {
+      const allOn = cfg.timeframes.every((t) => selTfs.has(t));
+      cfg.timeframes.forEach((t) => (allOn ? selTfs.delete(t) : selTfs.add(t)));
+      store.set('tfs2', [...selTfs]); renderPickers(); return;
+    }
     const ms = cfg.markets.filter((m) => m.type === el.dataset.all).map((m) => m.symbol);
     const allOn = ms.every((s) => selMarkets.has(s));
     ms.forEach((s) => (allOn ? selMarkets.delete(s) : selMarkets.add(s)));
-    store.set('markets', [...selMarkets]); renderPickers();
+    store.set('markets2', [...selMarkets]); renderPickers();
   }
   else if (el.dataset.pick) { selId = el.dataset.pick; renderBest(); window.scrollTo({ top: $('bestCard').offsetTop - 10, behavior: 'smooth' }); }
   else if (el.dataset.take) takeTrade(el.dataset.take);
@@ -326,17 +351,28 @@ async function checkFollow() {
 }
 (async function init() {
   cfg = await api('/api/config');
-  selMarkets = new Set(store.get('markets', cfg.markets.filter((m) => ['ES=F', 'NQ=F', 'GC=F', 'EURUSD=X', 'GBPUSD=X'].includes(m.symbol)).map((m) => m.symbol)));
-  selTfs = new Set(store.get('tfs', ['5m', '15m', '30m', '1h', '4h']));
+  const validM = new Set(cfg.markets.map((m) => m.symbol));
+  selMarkets = new Set(store.get('markets2', cfg.markets.map((m) => m.symbol)).filter((x) => validM.has(x)));
+  selTfs = new Set(store.get('tfs2', cfg.timeframes).filter((x) => cfg.timeframes.includes(x)));
+  if (!selMarkets.size) selMarkets = new Set(validM);
+  if (!selTfs.size) selTfs = new Set(cfg.timeframes);
   if (cfg.demo) $('banner').innerHTML = '<div class="banner">Demo mode: prices are synthetic test data, not real markets. Set DATA_PROVIDER=yahoo for real data.</div>';
   $('hookUrl').textContent = location.origin + cfg.webhookPath;
   if (!cfg.webhookReady) $('hookWarn').textContent = 'Webhook is off until you set WEBHOOK_SECRET on the server.';
   renderPickers(); loadPaper(); loadAlerts(); loadFeed();
   $('scanBtn').onclick = () => runScan(true);
-  $('follow').checked = store.get('follow', true);
-  $('follow').onchange = (e) => { store.set('follow', e.target.checked); followAt = 0; if (e.target.checked) checkFollow(); else $('followInfo').textContent = 'Off. Switches to the market and timeframe of the last TradingView alert or Feed candle when on.'; };
-  checkFollow(); setInterval(checkFollow, 10000);
-  $('auto').onchange = (e) => { clearInterval(autoTimer); if (e.target.checked) autoTimer = setInterval(() => runScan(false), 60000); };
+  $('follow').checked = store.get('follow2', true);
+  $('follow').onchange = (e) => { store.set('follow2', e.target.checked); followAt = 0; if (e.target.checked) checkFollow(); else $('followInfo').textContent = 'Off. Switches to the market and timeframe of the last TradingView alert or Feed candle when on.'; };
+  $('auto').checked = store.get('auto2', true);
+  const setAuto = (on) => { clearInterval(autoTimer); autoTimer = on ? setInterval(() => runScan(false), 60000) : null; };
+  $('auto').onchange = (e) => { store.set('auto2', e.target.checked); setAuto(e.target.checked); };
+  setAuto($('auto').checked);
+  const menu = (open) => { $('drawer').classList.toggle('open', open); $('backdrop').classList.toggle('open', open); $('drawer').setAttribute('aria-hidden', String(!open)); document.body.style.overflow = open ? 'hidden' : ''; if (open) { loadAlerts(); loadFeed(); loadPaper(); } };
+  $('menuBtn').onclick = () => menu(true); $('closeMenu').onclick = () => menu(false); $('backdrop').onclick = () => menu(false);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false); });
+  if ($('follow').checked) checkFollow(); else $('followInfo').textContent = 'Off. Switches to the market and timeframe of the last TradingView alert or Feed candle when on.';
+  setInterval(checkFollow, 10000);
+  runScan(false);
 })();
 </script>
 </body>

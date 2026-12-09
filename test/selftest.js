@@ -4,7 +4,7 @@ import { getCandles } from '../src/providers.js';
 import { computeIndicators, findPivots } from '../src/indicators.js';
 import { makeCtx, detect, signalPrinted } from '../src/setups.js';
 import { backtest } from '../src/backtest.js';
-import { normalizeTvSymbol, normalizeTvInterval, MARKETS } from '../src/markets.js';
+import { normalizeTvSymbol, normalizeTvInterval, MARKETS, TIMEFRAMES } from '../src/markets.js';
 import { scan, lagStatus } from '../src/scanner.js';
 import { take, resolveAll, remove } from '../src/paper.js';
 
@@ -12,7 +12,7 @@ let pass = 0;
 const ok = (name) => { pass++; console.log('ok  ', name); };
 
 // 1) No look-ahead: detection at bar i must be identical whether or not later candles exist.
-for (const [sym, tf] of [['ES=F', '15m'], ['EURUSD=X', '5m'], ['GC=F', '1h']]) {
+for (const [sym, tf] of [['ES=F', '15m'], ['EURUSD=X', '5m'], ['NQ=F', '1h']]) {
   const full = await getCandles(sym, tf);
   const fctx = makeCtx(full, computeIndicators(full), findPivots(full));
   let compared = 0, withSetups = 0;
@@ -62,8 +62,8 @@ for (const [sym, tf] of [['ES=F', '15m'], ['EURUSD=X', '5m'], ['GC=F', '1h']]) {
 assert.equal(normalizeTvSymbol('CME_MINI:ES1!'), 'ES=F');
 assert.equal(normalizeTvSymbol('ES1!'), 'ES=F');
 assert.equal(normalizeTvSymbol('FX:EURUSD'), 'EURUSD=X');
-assert.equal(normalizeTvSymbol('OANDA:GBPUSD'), 'GBPUSD=X');
-assert.equal(normalizeTvSymbol('COMEX:GC1!'), 'GC=F');
+assert.equal(normalizeTvSymbol('OANDA:GBPUSD'), null);
+assert.equal(normalizeTvSymbol('COMEX:GC1!'), null);
 assert.equal(normalizeTvSymbol('MNQ1!'), 'NQ=F');
 assert.equal(normalizeTvSymbol('CME_MINI:MES1!'), 'ES=F');
 assert.equal(normalizeTvSymbol('AAPL'), null);
@@ -82,7 +82,7 @@ ok('chart symbols');
 {
   const r = await scan([], []);
   assert.equal(r.errors.length, 0, JSON.stringify(r.errors));
-  assert.equal(r.jobs, MARKETS.length * 5); // default scan skips 1m
+  assert.equal(r.jobs, MARKETS.length * Object.keys(TIMEFRAMES).length);
   for (const s of r.setups) {
     const sign = s.dir === 'long' ? 1 : -1;
     assert.ok((s.entry - s.stop) * sign > 0, 'stop on wrong side');
@@ -120,24 +120,24 @@ ok('chart symbols');
 // 7) TradingView feed: bars merge over provider candles, bad input is rejected, snapshot is used
 {
   const { addBar, snapshot } = await import('../src/feed.js');
-  const base = await getCandles('GC=F', '15m');
+  const base = await getCandles('NQ=F', '15m');
   const last = base[base.length - 1];
   const newT = last.t; // TradingView's version of the latest closed candle replaces the provider's
-  const r = addBar({ symbol: 'COMEX:GC1!', tf: '15', t: newT, o: 1, h: 3, l: 0.5, c: 2, v: 5, adx: 30, diPlus: 25, diMinus: 10 });
+  const r = addBar({ symbol: 'CME_MINI:MNQ1!', tf: '15', t: newT, o: 1, h: 3, l: 0.5, c: 2, v: 5, adx: 30, diPlus: 25, diMinus: 10 });
   assert.equal(r.ok, true);
-  const merged = await getCandles('GC=F', '15m');
+  const merged = await getCandles('NQ=F', '15m');
   assert.equal(merged[merged.length - 1].t, newT);
   assert.equal(merged[merged.length - 1].c, 2);
   assert.equal(merged.length, base.length);
-  assert.equal(snapshot('GC=F', '15m').adx, 30);
+  assert.equal(snapshot('NQ=F', '15m').adx, 30);
   // an older candle is replaced in place, and a candle still forming is ignored
-  addBar({ symbol: 'COMEX:GC1!', tf: '15', t: base[base.length - 5].t, o: 7, h: 8, l: 6, c: 7.5 });
-  addBar({ symbol: 'COMEX:GC1!', tf: '15', t: last.t + 900, o: 1, h: 2, l: 1, c: 1.5 });
-  const m2 = await getCandles('GC=F', '15m');
+  addBar({ symbol: 'CME_MINI:MNQ1!', tf: '15', t: base[base.length - 5].t, o: 7, h: 8, l: 6, c: 7.5 });
+  addBar({ symbol: 'CME_MINI:MNQ1!', tf: '15', t: last.t + 900, o: 1, h: 2, l: 1, c: 1.5 });
+  const m2 = await getCandles('NQ=F', '15m');
   assert.equal(m2[m2.length - 5].c, 7.5);
   assert.equal(m2.length, base.length);
   assert.equal(addBar({ symbol: 'AAPL', tf: '15', t: 1, o: 1, h: 1, l: 1, c: 1 }).ok, false);
-  assert.equal(addBar({ symbol: 'COMEX:GC1!', tf: '15', t: newT, o: 1, h: 0, l: 5, c: 2 }).ok, false);
+  assert.equal(addBar({ symbol: 'CME_MINI:MNQ1!', tf: '15', t: newT, o: 1, h: 0, l: 5, c: 2 }).ok, false);
   ok('TradingView feed merge');
 }
 

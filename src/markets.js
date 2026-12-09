@@ -5,26 +5,11 @@
 // and for matching incoming TradingView alerts.
 
 export const MARKETS = [
-  // Futures (continuous front month)
-  { symbol: 'ES=F', name: 'E-mini S&P 500', type: 'futures', tv: 'CME_MINI:ES1!', chart: 'OANDA:SPX500USD' },
-  { symbol: 'NQ=F', name: 'E-mini Nasdaq 100', type: 'futures', tv: 'CME_MINI:NQ1!', chart: 'OANDA:NAS100USD' },
-  { symbol: 'YM=F', name: 'E-mini Dow', type: 'futures', tv: 'CBOT_MINI:YM1!', chart: 'OANDA:US30USD' },
-  { symbol: 'RTY=F', name: 'E-mini Russell 2000', type: 'futures', tv: 'CME_MINI:RTY1!', chart: 'OANDA:US2000USD' },
-  { symbol: 'CL=F', name: 'Crude Oil', type: 'futures', tv: 'NYMEX:CL1!', chart: 'TVC:USOIL' },
-  { symbol: 'GC=F', name: 'Gold', type: 'futures', tv: 'COMEX:GC1!', chart: 'OANDA:XAUUSD' },
-  { symbol: 'SI=F', name: 'Silver', type: 'futures', tv: 'COMEX:SI1!', chart: 'OANDA:XAGUSD' },
-  { symbol: 'NG=F', name: 'Natural Gas', type: 'futures', tv: 'NYMEX:NG1!', chart: 'OANDA:NATGASUSD' },
-  { symbol: '6E=F', name: 'Euro FX futures', type: 'futures', tv: 'CME:6E1!', chart: 'FX:EURUSD' },
+  // Micro futures (continuous front month). Data comes from the full-size contract, which has the same price.
+  { symbol: 'NQ=F', name: 'Micro Nasdaq 100 (MNQ)', type: 'futures', tv: 'CME_MINI:MNQ1!', chart: 'OANDA:NAS100USD' },
+  { symbol: 'ES=F', name: 'Micro S&P 500 (MES)', type: 'futures', tv: 'CME_MINI:MES1!', chart: 'OANDA:SPX500USD' },
   // Forex
   { symbol: 'EURUSD=X', name: 'EUR/USD', type: 'forex', tv: 'FX:EURUSD' },
-  { symbol: 'GBPUSD=X', name: 'GBP/USD', type: 'forex', tv: 'FX:GBPUSD' },
-  { symbol: 'USDJPY=X', name: 'USD/JPY', type: 'forex', tv: 'FX:USDJPY' },
-  { symbol: 'AUDUSD=X', name: 'AUD/USD', type: 'forex', tv: 'FX:AUDUSD' },
-  { symbol: 'USDCAD=X', name: 'USD/CAD', type: 'forex', tv: 'FX:USDCAD' },
-  { symbol: 'USDCHF=X', name: 'USD/CHF', type: 'forex', tv: 'FX:USDCHF' },
-  { symbol: 'NZDUSD=X', name: 'NZD/USD', type: 'forex', tv: 'FX:NZDUSD' },
-  { symbol: 'EURJPY=X', name: 'EUR/JPY', type: 'forex', tv: 'FX:EURJPY' },
-  { symbol: 'GBPJPY=X', name: 'GBP/JPY', type: 'forex', tv: 'FX:GBPJPY' },
 ];
 
 // sec: candle length. yahoo: Yahoo interval. range: how much history to pull. resample: combine N source bars.
@@ -38,13 +23,13 @@ export const TIMEFRAMES = {
   '4h': { sec: 14400, yahoo: '60m', range: '365d', tv: '240', resample: 4 },
 };
 
-// Timeframes scanned when none are chosen (1m is only used when you pick it or follow a 1m TradingView chart).
-export const DEFAULT_TFS = ['5m', '15m', '30m', '1h', '4h'];
+// Timeframes scanned when none are chosen: all of them.
+export const DEFAULT_TFS = Object.keys(TIMEFRAMES);
 
 export const bySymbol = new Map(MARKETS.map((m) => [m.symbol, m]));
 
 // Micro contracts track the same price as their E-mini / full-size contract, so they map to that data.
-const MICRO_ALIASES = { MNQ: 'NQ=F', MES: 'ES=F', MYM: 'YM=F', M2K: 'RTY=F', MGC: 'GC=F', MCL: 'CL=F', SIL: 'SI=F' };
+const MICRO_ALIASES = { MNQ: 'NQ=F', NQ: 'NQ=F', MES: 'ES=F', ES: 'ES=F' };
 
 // TradingView ticker (e.g. "CME_MINI:ES1!", "FX:EURUSD", "ES1!", "EURUSD") -> our symbol, or null.
 export function normalizeTvSymbol(raw) {
