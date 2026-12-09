@@ -103,8 +103,11 @@ ok('chart symbols');
   const open = take(mk('t-open', last.c - 1e6, last.c + 1e6), 100);
   assert.equal(open.status, 'open');
   const older = c[c.length - 30];
-  const win = take({ ...mk('t-win', older.l - 1e6, older.h + 0.0001), barTime: older.t - 2 * sec }, 100);
-  const loss = take({ ...mk('t-loss', older.l + 0.0001, older.h + 1e6), barTime: older.t - 2 * sec }, 100);
+  // Targets come from the candles themselves so the outcome does not depend on how the demo data happens to move today.
+  const after = c.slice(c.length - 30);
+  const topHigh = Math.max(...after.map((x) => x.h)), lowLow = Math.min(...after.map((x) => x.l));
+  const win = take({ ...mk('t-win', older.l - 1e6, topHigh), barTime: older.t - 2 * sec }, 100);
+  const loss = take({ ...mk('t-loss', lowLow + 0.0001, older.h + 1e6), barTime: older.t - 2 * sec }, 100);
   const all = await resolveAll();
   const byId = Object.fromEntries(all.map((t) => [t.id, t]));
   assert.equal(byId['t-open'].status, 'open');
