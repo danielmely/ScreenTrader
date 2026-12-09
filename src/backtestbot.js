@@ -14,7 +14,7 @@ import { HTF, rawFeatures, failed } from './filters.js';
 const MAX_HOURS = 12;
 const et = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000, maxOpen = 1, required = [], th = null }) {
+export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000, maxOpen = 1, required = [], th = null, onlyTfs = [] }) {
   days = Math.min(365, Math.max(1, Math.round(days)));
   const since = Date.now() / 1000 - days * 86400;
   const syms = (markets?.length ? markets : MARKETS.map((m) => m.symbol)).filter((s) => bySymbol.get(s) && CONTRACTS[s]);
@@ -52,6 +52,7 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
   const openCloses = [];
   const perDay = new Map();
   for (const e of events) {
+    if (onlyTfs.length && !onlyTfs.includes(e.tf)) { skip('timeframe not in the strategy'); continue; }
     if (e.miss && e.miss.length) { skip(`filters not met: ${e.miss.join(', ')}`); continue; }
     if (openCloses.filter((x) => x > e.t).length >= maxOpen) { skip(maxOpen > 1 ? `max ${maxOpen} open trades reached` : 'another position was open'); continue; }
     const spec = CONTRACTS[e.symbol]; const day = et(e.t * 1000);

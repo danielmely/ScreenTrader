@@ -6,12 +6,12 @@ import { brokerConfig } from './autotrade.js';
 import { load, save } from './store.js';
 import { liveRaw, failed, cleanKeys, cleanTh, DEFAULT_TH } from './filters.js';
 
-const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, maxOpen: 1, required: [], th: DEFAULT_TH, leverage: {}, trades: [] });
+const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, maxOpen: 1, required: [], tfs: [], th: DEFAULT_TH, leverage: {}, trades: [] });
 const persist = () => save('paperbot.json', st);
 const MAX_HOURS = 12; // a trade still open after this long is closed at the latest price
 const today = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne === true, maxOpen: st.maxOpen || 1, required: st.required || [], th: st.th || DEFAULT_TH, leverage: st.leverage || {} }; }
+export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne === true, maxOpen: st.maxOpen || 1, required: st.required || [], tfs: st.tfs || [], th: st.th || DEFAULT_TH, leverage: st.leverage || {} }; }
 export function setPaperBotConfig(b) {
   if ('enabled' in b) st.enabled = !!b.enabled;
   const c = Number(b.commission); if (Number.isFinite(c) && c >= 0 && c <= 50) st.commission = c;
@@ -20,6 +20,7 @@ export function setPaperBotConfig(b) {
   { const mo = Math.round(Number(b.maxOpen)); if (Number.isFinite(mo) && mo >= 1 && mo <= 10) st.maxOpen = mo; }
   if ('required' in b) st.required = cleanKeys(b.required);
   if (b.th) st.th = cleanTh(b.th);
+  if ('tfs' in b) st.tfs = Array.isArray(b.tfs) ? b.tfs.filter((x) => ['5m', '15m', '30m', '1h', '4h'].includes(x)) : [];
   if ('minOne' in b) st.minOne = !!b.minOne;
   const sb = Number(b.startBalance); if (Number.isFinite(sb) && sb >= 100 && sb <= 10000000) st.startBalance = Math.round(sb);
   persist();
@@ -57,6 +58,7 @@ export async function paperBotTick(setups, riskUsd, now = Date.now()) {
   const cfg = brokerConfig();
   for (const s of setups) {
     if (s.status !== 'CONFIRMED' || st.trades.some((t) => t.id === s.id)) continue;
+    if ((st.tfs || []).length && !st.tfs.includes(s.tf)) continue; // outside the strategy's timeframes
     const age = now - s.signal.closesAt;
     if (age < -5000 || age > 120000) continue;       // same freshness rule as the live bot
     const spec = CONTRACTS[s.symbol]; if (!spec) continue;

@@ -84,6 +84,7 @@ export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffle
     for (let ti = 0; ti < THS.length; ti++) { const t = THS[ti]; if ((!uV && t.vol !== 1.2) || (!uC && t.conf !== 65) || (!uR && t.rr !== 2.5)) continue; combos.push({ m, ti }); }
   }
   if (pool && pool.length) { const pm = pool.reduce((a, k) => a | (FILTERS.some(([x]) => x === k) ? bit(k) : 0), 0); if (pm) { const keep = combos.filter((c) => c.m === 0 || (c.m & ~pm) === 0); combos.length = 0; combos.push(...keep); } }
+  const m_has = (m, k) => (m & bit(k)) !== 0;
   const keysOf = (m) => FILTERS.filter((_, b) => m & (1 << b)).map(([k]) => k);
   const label = (c) => { if (c.m === 0) return 'No filters'; const t = THS[c.ti]; return keysOf(c.m).map((k) => (k === 'vol' ? `vol ${t.vol}x` : k === 'conf' ? `conf ${t.conf}` : k === 'rr' ? `R:R ${t.rr}` : k)).join(' + '); };
   const universe = (name, tfs, note) => {
@@ -104,7 +105,21 @@ export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffle
     }
     const base = res[0].s;
     const fmt = (x) => ({ filters: label(x.c), keys: keysOf(x.c.m), th: THS[x.c.ti], n: x.s.n, win: Math.round(x.s.win * 100), exp: r2(x.s.e), earlier: x.s.eA == null ? null : r2(x.s.eA), later: x.s.eB == null ? null : r2(x.s.eB), worstHalf: r2(x.w) });
-    return { name, note, signals: T.length, combosTested: combos.length, qualified: best.length, baseline: { n: base.n, win: Math.round(base.win * 100), exp: r2(base.e) },
+    // Combined strategy: the filters that appear in at least half of the best results, with the median of the thresholds those results used.
+    let consensus = null;
+    const top = best.slice(0, 8);
+    if (top.length >= 3) {
+      const cnt = {}; for (const x of top) for (const k of keysOf(x.c.m)) cnt[k] = (cnt[k] || 0) + 1;
+      const ck = FILTERS.map(([k]) => k).filter((k) => cnt[k] >= Math.ceil(top.length / 2));
+      const med = (k) => { const v = top.filter((x) => m_has(x.c.m, k)).map((x) => THS[x.c.ti][k]).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : DEFAULT_TH[k]; };
+      const th = { vol: med('vol'), conf: med('conf'), rr: med('rr') };
+      if (ck.length) {
+        const pass = T.filter((x) => { const f = flagsOf(x.raw, th); return ck.every((k) => f[k]); }), A = pass.filter((x) => x.t < split), B = pass.filter((x) => x.t >= split);
+        const e = (a) => (a.length ? r2(a.reduce((q, x) => q + x.r, 0) / a.length) : null);
+        consensus = { keys: ck, th, tfs, n: pass.length, win: pass.length ? Math.round(pass.filter((x) => x.r > 0).length / pass.length * 100) : null, exp: e(pass), earlier: e(A), later: e(B), usedIn: top.length };
+      }
+    }
+    return { name, note, consensus, signals: T.length, combosTested: combos.length, qualified: best.length, baseline: { n: base.n, win: Math.round(base.win * 100), exp: r2(base.e) },
       luckChance: Math.round(beat / shuffles * 100), results: best.slice(0, 8).map(fmt) };
   };
   return {
