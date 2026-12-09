@@ -111,9 +111,10 @@
     <div class="small" style="margin-top:10px"><label><input type="checkbox" id="follow" checked> Follow my TradingView chart</label>
       <div class="mut" id="followInfo">Switches to the market and timeframe of the last TradingView alert or Feed candle.</div></div>
     <div class="row small mut" style="margin-top:8px">
-      <label><input type="checkbox" id="auto" checked> Auto-scan every minute</label>
+      <label><input type="checkbox" id="auto" checked> Auto-scan after each candle close</label>
       <span id="scanInfo"></span>
     </div>
+    <div class="small mut" id="nextScan" style="margin-top:2px"></div>
     <div id="errors" class="err"></div>
   </section>
 
@@ -140,7 +141,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-let cfg = null, scanData = null, selId = null, autoTimer = null;
+let cfg = null, scanData = null, selId = null, autoTimer = null, nextScanAt = 0, rescheduleAuto = () => {};
 let selMarkets = new Set(), selTfs = new Set();
 
 const price = (x) => (Math.abs(x) >= 100 ? x.toFixed(2) : Math.abs(x) >= 10 ? x.toFixed(3) : x.toFixed(5));
@@ -169,13 +170,13 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-m],[data-t],[data-all],[data-pick],[data-take],[data-del]');
   if (!el) return;
   if (el.dataset.m) { toggle(selMarkets, el.dataset.m); store.set('markets2', [...selMarkets]); renderPickers(); }
-  else if (el.dataset.t) { toggle(selTfs, el.dataset.t); store.set('tfs2', [...selTfs]); renderPickers(); }
+  else if (el.dataset.t) { toggle(selTfs, el.dataset.t); store.set('tfs2', [...selTfs]); renderPickers(); rescheduleAuto(); }
   else if (el.dataset.all) {
     e.preventDefault();
     if (el.dataset.all === 'tfs') {
       const allOn = cfg.timeframes.every((t) => selTfs.has(t));
       cfg.timeframes.forEach((t) => (allOn ? selTfs.delete(t) : selTfs.add(t)));
-      store.set('tfs2', [...selTfs]); renderPickers(); return;
+      store.set('tfs2', [...selTfs]); renderPickers(); rescheduleAuto(); return;
     }
     const ms = cfg.markets.filter((m) => m.type === el.dataset.all).map((m) => m.symbol);
     const allOn = ms.every((s) => selMarkets.has(s));
@@ -347,7 +348,7 @@ async function checkFollow() {
     selMarkets = new Set([f.symbol]);
     if (f.tf && cfg.timeframes.includes(f.tf)) selTfs = new Set([f.tf]);
     $('followInfo').textContent = `Following ${m.name}${f.tf ? ' ' + f.tf : ''} (from TradingView ${f.source} at ${time(f.at)})${f.tf ? '' : ', timeframe not supported so keeping yours'}`;
-    renderPickers(); runScan(false);
+    renderPickers(); rescheduleAuto(); runScan(false);
   } catch {}
 }
 (async function init() {
@@ -365,7 +366,24 @@ async function checkFollow() {
   $('follow').checked = store.get('follow2', true);
   $('follow').onchange = (e) => { store.set('follow2', e.target.checked); followAt = 0; if (e.target.checked) checkFollow(); else $('followInfo').textContent = 'Off. Switches to the market and timeframe of the last TradingView alert or Feed candle when on.'; };
   $('auto').checked = store.get('auto2', true);
-  const setAuto = (on) => { clearInterval(autoTimer); autoTimer = on ? setInterval(() => runScan(false), 60000) : null; };
+  const TF_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 };
+  // Scan 10s after the next candle close of any selected timeframe, and again 60s later in case a feed candle or data lands late.
+  const setAuto = (on) => {
+    clearTimeout(autoTimer); autoTimer = null; nextScanAt = 0;
+    if (!on) { $('nextScan').textContent = ''; return; }
+    const now = Date.now() / 1000;
+    const secs = [...selTfs].map((t) => TF_SEC[t]).filter(Boolean);
+    if (!secs.length) { $('nextScan').textContent = ''; autoTimer = setTimeout(() => setAuto(true), 30000); return; }
+    const close = Math.min(...secs.map((sec) => (Math.floor(now / sec) + 1) * sec));
+    nextScanAt = (close + 10) * 1000;
+    $('nextScan').textContent = 'next scan ' + time(nextScanAt);
+    autoTimer = setTimeout(async () => {
+      await runScan(true);
+      setTimeout(() => { if ($('auto').checked) runScan(true); }, 60000);
+      setAuto($('auto').checked);
+    }, Math.max(1000, nextScanAt - Date.now()));
+  };
+  rescheduleAuto = () => setAuto($('auto').checked);
   $('auto').onchange = (e) => { store.set('auto2', e.target.checked); setAuto(e.target.checked); };
   setAuto($('auto').checked);
   const menu = (open) => { $('drawer').classList.toggle('open', open); $('backdrop').classList.toggle('open', open); $('drawer').setAttribute('aria-hidden', String(!open)); document.body.style.overflow = open ? 'hidden' : ''; if (open) { loadAlerts(); loadFeed(); loadPaper(); } };
