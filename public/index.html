@@ -144,7 +144,7 @@
     <div class="actions" style="margin-top:10px"><button class="sm" id="sfRun">Find best strategies</button></div>
     <div id="sfOut" class="small" style="margin-top:10px"></div>
     <h2 style="margin-top:18px">Filter finder<i class="info" data-i="iFf">i</i></h2>
-    <div class="infotext" id="iFf" hidden>Checks 9 filters (trend, higher-timeframe agreement, Supertrend, VWAP, RSI, volume, confluence, reward:risk, session) on every signal, then tests every combination of up to 3. A combination is scored by its worse half, an earlier and a later period. A shuffle test shows how often luck alone would look this good. No filter can make a trade always win; this shows whether any really improve the odds.</div>
+    <div class="infotext" id="iFf" hidden>Checks 9 filters (trend, higher-timeframe agreement, Supertrend, VWAP, RSI, volume, confluence, reward:risk, session) on every signal, then tests every possible combination (512 filter sets, with several volume, confluence and reward:risk values each, over 5,000 in all). A combination is scored by its worse half, an earlier and a later period. A shuffle test shows how often luck alone would look this good. No filter can make a trade always win; this shows whether any really improve the odds.</div>
     <div class="actions" style="margin-top:10px"><button class="sm" id="ffRun">Find best filters</button></div>
     <div id="ffOut" class="small" style="margin-top:10px"></div>
     <h2 style="margin-top:18px">Trades you took</h2>
@@ -590,10 +590,13 @@ async function checkFollow() {
     $('ffOut').innerHTML = r.universes.map((u) => {
       if (!u.results || !u.results.length) return `<h2 style="margin-top:10px">${esc(u.name)}</h2><div class="mut">Not enough signals (${u.signals}) to test filters.</div>`;
       const verdict = u.luckChance <= 10 ? '<b class="win">Unlikely to be luck</b>' : u.luckChance <= 30 ? '<b style="color:var(--warn)">Possibly luck</b>' : '<b class="loss">Probably luck</b>';
+      window.ffRes = window.ffRes || {}; window.ffRes[u.name] = u.results;
       return `<h2 style="margin-top:12px">${esc(u.name)}</h2><div class="mut">${u.signals} signals, ${u.combosTested} combinations, no filters: ${f(u.baseline.exp)} per trade, ${u.baseline.win}% wins. Chance a result this good is luck: ${u.luckChance}% ${verdict}</div>`
-        + u.results.map((g) => `<div class="list-item" style="cursor:default"><div><b>${esc(g.filters)}</b><br><span class="mut">${g.n} trades · win ${g.win}%</span></div><div style="text-align:right"><b class="${g.exp > 0 ? 'win' : 'loss'}">${f(g.exp)}</b><br><span class="mut">earlier ${f(g.earlier)} · later ${f(g.later)}</span></div></div>`).join('');
+        + u.results.map((g) => `<div class="list-item" style="cursor:default"><div><b>${esc(g.filters)}</b><br><span class="mut">${g.n} trades · win ${g.win}%</span></div><div style="text-align:right"><b class="${g.exp > 0 ? 'win' : 'loss'}">${f(g.exp)}</b><br><span class="mut">earlier ${f(g.earlier)} · later ${f(g.later)}</span><br><a href="#" class="useF" data-u="${esc(u.name)}" data-k="${u.results.indexOf(g)}">use these filters</a></div></div>`).join('');
     }).join('') + `<div class="mut" style="margin-top:8px">Filters: ${r.filters.map((x) => esc(x.key) + ' = ' + esc(x.desc)).join('; ')}.</div>`;
   };
+  $('ffOut').addEventListener('click', async (e) => { const a = e.target.closest && e.target.closest('.useF'); if (!a) return; e.preventDefault(); const g = (window.ffRes[a.dataset.u] || [])[Number(a.dataset.k)]; if (!g) return;
+    try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ required: g.keys, th: g.th }) })); a.textContent = 'applied to the paper account'; } catch (err) { a.textContent = err.message; } });
   $('ffRun').onclick = async () => { $('ffRun').disabled = true; $('ffOut').textContent = 'Testing every filter combination. This can take a minute...'; try { ffDraw(await api('/api/filterfinder', { method: 'POST' })); } catch (e) { $('ffOut').textContent = e.message; } $('ffRun').disabled = false; };
   const REQ = [['trend', 'Trend (EMA50/EMA200)'], ['super', 'Supertrend agrees'], ['htf', 'Higher timeframe agrees'], ['vwap', 'VWAP side'], ['rsi', 'RSI has room'], ['vol', 'Volume above average'], ['conf', 'Confluence score'], ['rr', 'Reward:risk'], ['session', 'US regular session']];
   $('reqList').innerHTML = REQ.map(([k, n]) => `<label class="small" style="display:block;margin:4px 0"><input type="checkbox" class="reqCb" value="${k}"> ${n}</label>`).join('');

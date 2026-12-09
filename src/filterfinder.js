@@ -13,7 +13,7 @@ export { FILTERS };
 const MAX_HOURS = 12;
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffles = 150, sweepKeys = null } = {}) {
+export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffles = 60, sweepKeys = null } = {}) {
   const syms = MARKETS.map((m) => m.symbol).filter((s) => CONTRACTS[s]);
   const rows = [];
   for (const sym of syms) {
@@ -65,30 +65,39 @@ export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffle
     });
     return { sweep: out, keys };
   }
-  const combos = [0]; // 0 = no filter (baseline)
-  const nF = FILTERS.length;
-  for (let a = 0; a < nF; a++) { combos.push(1 << a); for (let b = a + 1; b < nF; b++) { combos.push((1 << a) | (1 << b)); for (let c3 = b + 1; c3 < nF; c3++) combos.push((1 << a) | (1 << b) | (1 << c3)); } }
-  const label = (m) => m === 0 ? 'No filters' : FILTERS.filter((_, b) => m & (1 << b)).map(([k]) => k).join(' + ');
+  // EVERY subset of the 9 filters, and for each subset every value of the numeric thresholds it uses.
+  const GV = [1.0, 1.2, 1.5, 2.0], GC = [55, 65, 75], GR = [2, 2.5, 3];
+  const THS = []; for (const vol of GV) for (const conf of GC) for (const rr of GR) THS.push({ vol, conf, rr });
+  const bit = (k) => 1 << FILTERS.findIndex(([x]) => x === k);
+  for (const x of rows) x.masks = THS.map((th) => { const f = flagsOf(x.raw, th); let m = 0; FILTERS.forEach(([k], b) => { if (f[k]) m |= 1 << b; }); return m; });
+  const defTi = THS.findIndex((t) => t.vol === 1.2 && t.conf === 65 && t.rr === 2.5);
+  const combos = [{ m: 0, ti: defTi }];
+  for (let m = 1; m < (1 << FILTERS.length); m++) {
+    const uV = m & bit('vol'), uC = m & bit('conf'), uR = m & bit('rr');
+    for (let ti = 0; ti < THS.length; ti++) { const t = THS[ti]; if ((!uV && t.vol !== 1.2) || (!uC && t.conf !== 65) || (!uR && t.rr !== 2.5)) continue; combos.push({ m, ti }); }
+  }
+  const keysOf = (m) => FILTERS.filter((_, b) => m & (1 << b)).map(([k]) => k);
+  const label = (c) => { if (c.m === 0) return 'No filters'; const t = THS[c.ti]; return keysOf(c.m).map((k) => (k === 'vol' ? `vol ${t.vol}x` : k === 'conf' ? `conf ${t.conf}` : k === 'rr' ? `R:R ${t.rr}` : k)).join(' + '); };
   const universe = (name, tfs, note) => {
     const T = rows.filter((x) => tfs.includes(x.tf)).sort((a, b) => a.t - b.t);
     if (T.length < 40) return { name, note, signals: T.length, results: [] };
     const split = T[0].t + (T[T.length - 1].t - T[0].t) * 0.6;
-    const score = (arr, m) => { let nA = 0, sA = 0, nB = 0, sB = 0, w = 0; for (const x of arr) { if ((x.mask & m) !== m) continue; if (x.t < split) { nA++; sA += x.r; } else { nB++; sB += x.r; } if (x.r > 0) w++; } return { n: nA + nB, nA, nB, eA: nA ? sA / nA : null, eB: nB ? sB / nB : null, e: nA + nB ? (sA + sB) / (nA + nB) : null, win: nA + nB ? w / (nA + nB) : null }; };
+    const score = (arr, c) => { let nA = 0, sA = 0, nB = 0, sB = 0, w = 0; for (const x of arr) { if ((x.masks[c.ti] & c.m) !== c.m) continue; if (x.t < split) { nA++; sA += x.r; } else { nB++; sB += x.r; } if (x.r > 0) w++; } return { n: nA + nB, nA, nB, eA: nA ? sA / nA : null, eB: nB ? sB / nB : null, e: nA + nB ? (sA + sB) / (nA + nB) : null, win: nA + nB ? w / (nA + nB) : null }; };
     const worst = (s) => (s.nA >= 10 && s.nB >= 10 && s.n >= 30 ? Math.min(s.eA, s.eB) : -9);
-    const res = combos.map((m) => ({ m, s: score(T, m) }));
+    const res = combos.map((c) => ({ c, s: score(T, c) }));
     const best = res.map((x) => ({ ...x, w: worst(x.s) })).filter((x) => x.w > -9).sort((a, b) => b.w - a.w);
     // shuffle test: if the filters carried no information, how good would the best combination look by luck?
     const rs = T.map((x) => x.r); let beat = 0; const topW = best.length ? best[0].w : -9;
     for (let k = 0; k < shuffles; k++) {
       for (let i = rs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rs[i], rs[j]] = [rs[j], rs[i]]; }
-      const S = T.map((x, i) => ({ t: x.t, mask: x.mask, r: rs[i] })); let bw = -9;
-      for (const m of combos) { const w = worst(score(S, m)); if (w > bw) bw = w; }
+      const S = T.map((x, i) => ({ t: x.t, masks: x.masks, r: rs[i] })); let bw = -9;
+      for (const c of combos) { const w = worst(score(S, c)); if (w > bw) bw = w; }
       if (bw >= topW) beat++;
     }
-    const base = res.find((x) => x.m === 0).s;
-    const fmt = (x) => ({ filters: label(x.m), n: x.s.n, win: Math.round(x.s.win * 100), exp: r2(x.s.e), earlier: x.s.eA == null ? null : r2(x.s.eA), later: x.s.eB == null ? null : r2(x.s.eB), worstHalf: r2(x.w) });
+    const base = res[0].s;
+    const fmt = (x) => ({ filters: label(x.c), keys: keysOf(x.c.m), th: THS[x.c.ti], n: x.s.n, win: Math.round(x.s.win * 100), exp: r2(x.s.e), earlier: x.s.eA == null ? null : r2(x.s.eA), later: x.s.eB == null ? null : r2(x.s.eB), worstHalf: r2(x.w) });
     return { name, note, signals: T.length, combosTested: combos.length, qualified: best.length, baseline: { n: base.n, win: Math.round(base.win * 100), exp: r2(base.e) },
-      luckChance: Math.round(beat / shuffles * 100), results: best.slice(0, 6).map(fmt) };
+      luckChance: Math.round(beat / shuffles * 100), results: best.slice(0, 8).map(fmt) };
   };
   return {
     filters: FILTERS.map(([k, d]) => ({ key: k, desc: d })),
