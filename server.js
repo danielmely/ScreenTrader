@@ -225,7 +225,7 @@ app.post('/api/backtest', async (req, res) => {
     if (b.config && typeof b.config === 'object') { // the Bot tester sends its whole draft: test exactly those rules
       const t = createPaperBot('draft', {}, true); t.setConfig(b.config); const c = t.config(), g = brokerConfig();
       return res.json(await runBacktest({ markets: c.markets, tfs: c.tfs, onlyKinds: c.kinds, days: Number(b.days) || 30, riskUsd: c.riskUsd ?? settings.risk, minRR: c.minRR ?? settings.minRR,
-        cfg: { maxTrades: c.maxTrades ?? g.maxTrades, maxDailyLoss: c.maxDailyLoss ?? g.maxDailyLoss, maxContracts: c.maxContracts ?? g.maxContracts }, fee: c.commission, slipTicks: c.slipTicks, minOne: c.minOne, required: c.required, th: c.th, leverage: c.leverage, startBalance: c.startBalance, maxOpen: c.maxOpen }));
+        cfg: { maxTrades: c.maxTrades ?? g.maxTrades, maxDailyLoss: c.maxDailyLoss ?? g.maxDailyLoss, maxContracts: c.maxContracts ?? g.maxContracts }, fee: c.commission, slipTicks: c.slipTicks, minOne: c.minOne, required: c.required, combos: c.combos, th: c.th, leverage: c.leverage, startBalance: c.startBalance, maxOpen: c.maxOpen }));
     }
     res.json(await runBacktest({ markets: Array.isArray(b.markets) ? b.markets.filter((x) => knownSyms.has(x)) : settings.markets, tfs: Array.isArray(b.tfs) ? b.tfs.filter((x) => knownTfs.has(x)) : settings.tfs,
       days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks, minOne: paperBotConfig().minOne, required: paperBotConfig().required, th: paperBotConfig().th, onlyTfs: paperBotConfig().tfs, leverage: settings.leverage || {}, startBalance: paperBotConfig().startBalance, maxOpen: paperBotConfig().maxOpen }));

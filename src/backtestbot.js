@@ -14,7 +14,7 @@ import { HTF, rawFeatures, failed } from './filters.js';
 const MAX_HOURS = 12;
 const et = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000, maxOpen = 1, required = [], th = null, onlyTfs = [], onlyKinds = [] }) {
+export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000, maxOpen = 1, required = [], th = null, onlyTfs = [], onlyKinds = [], combos = [] }) {
   days = Math.min(365, Math.max(1, Math.round(days)));
   const since = Date.now() / 1000 - days * 86400;
   const syms = (markets?.length ? markets : MARKETS.map((m) => m.symbol)).filter((s) => bySymbol.get(s) && CONTRACTS[s]);
@@ -27,7 +27,7 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
     for (const tf of tfKeys) {
       let d; try { d = await load(tf); } catch (e) { coverage.push({ symbol: sym, tf, error: e.message }); continue; }
       const { c, ind, ctx } = d, sec = TIMEFRAMES[tf].sec;
-      let h = null; if (required.length && HTF[tf]) { try { h = await load(HTF[tf]); } catch {} }
+      let h = null; if ((required.length || combos.length) && HTF[tf]) { try { h = await load(HTF[tf]); } catch {} }
       const hsec = h ? TIMEFRAMES[HTF[tf]].sec : 0; let hp = -1;
       coverage.push({ symbol: sym, tf, from: c[0].t * 1000, to: c[c.length - 1].t * 1000, bars: c.length });
       for (let i = 61; i < c.length; i++) {
@@ -39,7 +39,12 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
           const entry = c[i].c, sign = s.dir === 'long' ? 1 : -1;
           const risk = (entry - s.stop) * sign, reward = (s.target - entry) * sign;
           if (!(risk > 0) || reward / risk < Math.max(1, minRR)) continue;
-          const miss = required.length ? failed(rawFeatures({ c, ind, i, long: sign === 1, tfSec: sec, h, hp, confluence: s.confluence, rr: reward / risk }), required, th || undefined) : [];
+          let miss = [];
+          if (required.length || combos.length) {
+            const raw = rawFeatures({ c, ind, i, long: sign === 1, tfSec: sec, h, hp, confluence: s.confluence, rr: reward / risk });
+            miss = failed(raw, required, th || undefined);
+            if (!miss.length && combos.length && !combos.some((cb) => !failed(raw, cb.keys, cb.th).length)) miss = ['no filter set matched'];
+          }
           events.push({ t: c[i].t + sec, symbol: sym, tf, dir: s.dir, label: s.label, type: s.type, entry, stop: s.stop, target: s.target, conf: s.confluence, c, i, sec, miss });
         }
       }
@@ -104,6 +109,6 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
     stats: (() => { const w = trades.filter((t) => t.pnl > 0), l = trades.filter((t) => t.pnl <= 0); const avg = (a, f) => (a.length ? a.reduce((x, t) => x + f(t), 0) / a.length : null); const aw = avg(w, (t) => t.r), al = avg(l, (t) => Math.abs(t.r)); return { avgWinR: aw == null ? null : Math.round(aw * 100) / 100, avgLossR: al == null ? null : Math.round(al * 100) / 100, breakEvenWinRate: aw != null && al != null ? Math.round(al / (aw + al) * 1000) / 1000 : null, avgWin: avg(w, (t) => t.pnl) == null ? null : Math.round(avg(w, (t) => t.pnl) * 100) / 100, avgLoss: avg(l, (t) => t.pnl) == null ? null : Math.round(avg(l, (t) => t.pnl) * 100) / 100 }; })(),
     byMarket: group('name'), byTimeframe: group('tf'), bySetup: group('label').slice(0, 12), curve, skipped,
     recent: trades.slice(-40).reverse(), coverage,
-    assumptions: { maxOpen, required, riskUsd, minRR, fee, slipTicks, maxContracts: cfg.maxContracts, maxTradesPerDay: cfg.maxTrades, maxDailyLoss: cfg.maxDailyLoss },
+    assumptions: { maxOpen, required, combos: combos.length, riskUsd, minRR, fee, slipTicks, maxContracts: cfg.maxContracts, maxTradesPerDay: cfg.maxTrades, maxDailyLoss: cfg.maxDailyLoss },
   };
 }

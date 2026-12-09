@@ -10,7 +10,7 @@ let view = 'main', viewBot = null, timer = null;
 const post = (path, body, method = 'POST') => api(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 const usd = (v) => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const sgn = (v) => (v >= 0 ? '+' : '-') + '$' + Math.abs(v).toFixed(2);
-const blank = () => ({ markets: null, tfs: null, kinds: null, startBalance: 10000, days: 30, riskUsd: '', minRR: '', maxContracts: '', maxTrades: '', maxDailyLoss: '', maxOpen: 1, minOne: false, required: [], th: { vol: 1.2, conf: 65, rr: 2.5 }, commission: 1, slipTicks: 1, leverage: {}, name: '' });
+const blank = () => ({ markets: null, tfs: null, kinds: null, startBalance: 10000, days: 30, riskUsd: '', minRR: '', maxContracts: '', maxTrades: '', maxDailyLoss: '', maxOpen: 1, minOne: false, required: [], combos: [], th: { vol: 1.2, conf: 65, rr: 2.5 }, commission: 1, slipTicks: 1, leverage: {}, name: '' });
 const allSyms = () => cfg.markets.map((m) => m.symbol);
 const sel = (key, all) => new Set(D[key] || all);
 const load = () => { D = { ...blank(), ...store.get('testerDraft', {}) }; D.th = { ...blank().th, ...(D.th || {}) }; };
@@ -19,9 +19,9 @@ const keep = () => store.set('testerDraft', D);
 const toCfg = () => {
   const all = (key, list) => (D[key] && D[key].length && D[key].length < list.length ? D[key] : []);
   const n = (v) => (v === '' || v == null ? null : Number(v));
-  return { markets: all('markets', allSyms()), tfs: all('tfs', cfg.timeframes), kinds: all('kinds', Object.keys(meta.kinds)), startBalance: Number(D.startBalance) || 10000, riskUsd: n(D.riskUsd), minRR: n(D.minRR), maxContracts: n(D.maxContracts), maxTrades: n(D.maxTrades), maxDailyLoss: n(D.maxDailyLoss), maxOpen: Number(D.maxOpen) || 1, minOne: !!D.minOne, required: D.required, th: D.th, commission: Number(D.commission) || 0, slipTicks: Number(D.slipTicks) || 0, leverage: D.leverage };
+  return { markets: all('markets', allSyms()), tfs: all('tfs', cfg.timeframes), kinds: all('kinds', Object.keys(meta.kinds)), startBalance: Number(D.startBalance) || 10000, riskUsd: n(D.riskUsd), minRR: n(D.minRR), maxContracts: n(D.maxContracts), maxTrades: n(D.maxTrades), maxDailyLoss: n(D.maxDailyLoss), maxOpen: Number(D.maxOpen) || 1, minOne: !!D.minOne, required: D.required, combos: D.combos || [], th: D.th, commission: Number(D.commission) || 0, slipTicks: Number(D.slipTicks) || 0, leverage: D.leverage };
 };
-const fromCfg = (c, name) => { D = { ...blank(), ...D, markets: c.markets?.length ? c.markets : null, tfs: c.tfs?.length ? c.tfs : null, kinds: c.kinds?.length ? c.kinds : null, startBalance: c.startBalance ?? 10000, riskUsd: c.riskUsd ?? '', minRR: c.minRR ?? '', maxContracts: c.maxContracts ?? '', maxTrades: c.maxTrades ?? '', maxDailyLoss: c.maxDailyLoss ?? '', maxOpen: c.maxOpen || 1, minOne: !!c.minOne, required: c.required || [], th: { ...blank().th, ...(c.th || {}) }, commission: c.commission ?? 1, slipTicks: c.slipTicks ?? 1, leverage: c.leverage || {}, name: name || '' }; keep(); };
+const fromCfg = (c, name) => { D = { ...blank(), ...D, markets: c.markets?.length ? c.markets : null, tfs: c.tfs?.length ? c.tfs : null, kinds: c.kinds?.length ? c.kinds : null, startBalance: c.startBalance ?? 10000, riskUsd: c.riskUsd ?? '', minRR: c.minRR ?? '', maxContracts: c.maxContracts ?? '', maxTrades: c.maxTrades ?? '', maxDailyLoss: c.maxDailyLoss ?? '', maxOpen: c.maxOpen || 1, minOne: !!c.minOne, required: c.required || [], combos: c.combos || [], th: { ...blank().th, ...(c.th || {}) }, commission: c.commission ?? 1, slipTicks: c.slipTicks ?? 1, leverage: c.leverage || {}, name: name || '' }; keep(); };
 const openBoxes = () => store.get('tOpen', { mk: true });
 
 const field = (f, label, o = {}) => `<label class="small mut tf">${label}<input type="${o.type || 'number'}" data-f="${f}" ${o.attrs || ''} ${o.ph ? `placeholder="${o.ph}"` : ''}></label>`;
@@ -34,7 +34,7 @@ const SUM = {
   bal: () => usd(Number(D.startBalance) || 10000).replace('.00', ''),
   size: () => (D.riskUsd ? `$${D.riskUsd} risk` : 'Default risk') + (D.minRR ? `, ${D.minRR}:1` : ''),
   lev: () => { const n = Object.keys(D.leverage || {}).length; return n ? `${n} capped` : 'No cap'; },
-  flt: () => (D.required.length ? `${D.required.length} on` : 'None'),
+  flt: () => ((D.combos || []).length ? `${D.combos.length} sets` : D.required.length ? `${D.required.length} on` : 'None'),
   cost: () => `$${D.commission} + ${D.slipTicks} tick`,
   data: () => '',
 };
@@ -50,7 +50,7 @@ const BOXES = [
     <div class="actions"><label class="small"><input type="checkbox" data-f="minOne"> Trade at least 1 contract</label>${iTip('iMin', 'Futures contracts have a fixed size, so one contract can risk more than your risk per trade. When on, those signals are taken with 1 contract and the real risk can exceed your setting. When off, they are skipped.')}</div>`],
   ['lev', 'Leverage', () => `<div class="small mut">Max leverage per market, 0 = no cap.${iTip('iLev', 'Leverage is the position value (price x contract value x contracts) divided by the account balance. Contracts are cut to fit the cap, and a signal is skipped if even one contract is over it.')}</div><div id="tLev"></div>`],
   ['flt', 'Filters and thresholds', () => `<div class="small mut">A signal is only taken when every ticked filter is true.${iTip('iFlt', 'Skipped signals are listed with the reason. The button tries every possible combination of the ticked filters (any number of them, not all at once) with different volume, confluence and reward:risk values, and ranks them by their worse half.')}</div>
-    <div id="tReq" style="margin-top:6px"></div>
+    <div id="tCombo" class="small" style="margin:6px 0"></div><div id="tReq" style="margin-top:6px"></div>
     <div class="actions"><label class="small mut">Volume x <input type="number" data-th="vol" min="0" max="10" step="0.1" style="width:60px"></label><label class="small mut">Confluence <input type="number" data-th="conf" min="0" max="100" step="5" style="width:60px"></label><label class="small mut">R:R <input type="number" data-th="rr" min="1" max="10" step="0.5" style="width:60px"></label></div>
     <div class="actions"><button class="sm" id="tThTest">Test every combination of ticked filters</button></div><div id="tThOut" class="small" style="margin-top:8px"></div>`],
   ['cost', 'Costs', () => `<div class="actions">${field('commission', 'Fee $ per contract (round trip)', { attrs: 'min="0" max="50" step="0.05" style="width:70px"' })}${field('slipTicks', 'Slippage ticks per entry', { attrs: 'min="0" max="20" step="1" style="width:60px"' })}</div>`],
@@ -69,6 +69,7 @@ function syncUI() {
   root().querySelectorAll('[data-th]').forEach((el) => { if (document.activeElement !== el) el.value = D.th[el.dataset.th]; });
   root().querySelectorAll('.reqCb').forEach((el) => { el.checked = D.required.includes(el.value); });
   $('tLev').innerHTML = cfg.markets.map((m) => `<div class="actions" style="margin:6px 0"><label class="small mut" style="display:flex;justify-content:space-between;width:100%;align-items:center">${esc(m.name)} <span>max <input type="number" data-lev="${esc(m.symbol)}" min="0" max="1000" step="1" value="${D.leverage[m.symbol] || 0}" style="width:64px"> x</span></label></div>`).join('');
+  { const cb = D.combos || []; $('tCombo').innerHTML = cb.length ? `<b>${cb.length} filter sets</b>: a signal is taken when it fits any one of them. <a href="#" id="tComboClear">clear</a><div class="mut">${cb.map((c) => esc(c.keys.map((k) => (k === 'vol' ? 'vol ' + c.th.vol + 'x' : k === 'conf' ? 'conf ' + c.th.conf : k === 'rr' ? 'R:R ' + c.th.rr : k)).join(' + '))).join('<br>')}</div>` : ''; }
   for (const k of Object.keys(SUM)) { const e = $('tv_' + k); if (e) e.textContent = SUM[k](); }
   $('tName').value = D.name || ''; $('tDays').value = String(D.days);
   $('tSave').textContent = editId ? 'Update bot' : 'Save bot'; $('tSaveNew').hidden = !editId;
@@ -76,7 +77,7 @@ function syncUI() {
 }
 
 // ---- saved bots ----
-const botSummary = (c) => { const mk = c.markets.length ? c.markets.map((x) => { const m = cfg.markets.find((k) => k.symbol === x); const t = m && /\((.*)\)/.exec(m.name); return t ? t[1] : m ? m.name : x; }).join(', ') : 'All markets'; return `${mk} · ${c.tfs.length ? c.tfs.join(', ') : 'all timeframes'}${c.required.length ? ' · ' + c.required.join(' + ') : ''}`; };
+const botSummary = (c) => { const mk = c.markets.length ? c.markets.map((x) => { const m = cfg.markets.find((k) => k.symbol === x); const t = m && /\((.*)\)/.exec(m.name); return t ? t[1] : m ? m.name : x; }).join(', ') : 'All markets'; return `${mk} · ${c.tfs.length ? c.tfs.join(', ') : 'all timeframes'}${(c.combos || []).length ? ' · ' + c.combos.length + ' filter sets' : c.required.length ? ' · ' + c.required.join(' + ') : ''}`; };
 function drawBots() {
   const el = $('tBots'); if (!el) return;
   el.innerHTML = meta.bots.length ? meta.bots.map((b) => { const s = b.stats; return `<div class="botc" data-id="${b.id}"><div class="row"><b>${esc(b.name)}</b><label class="small"><input type="checkbox" class="botOn" data-id="${b.id}" ${s.config.enabled ? 'checked' : ''}> On</label></div>
@@ -88,14 +89,14 @@ function drawBots() {
 async function loadBots() { try { const r = await api('/api/bots'); meta.bots = r.bots; meta.presets = r.presets; if (!Object.keys(meta.kinds).length) { meta.kinds = r.kinds; syncUI(); } drawPresets(); drawBots(); } catch (e) { const m = $('tBots'); if (m) m.textContent = e.message; } }
 function drawPresets() {
   $('tPresetList').innerHTML = meta.presets.map((p, i) => `<div class="botc"><div class="row"><b>${esc(p.name)}</b><i class="info" data-i="iP${i}">i</i></div><div class="infotext" id="iP${i}" hidden>${esc(p.note)}</div>
-    <div class="small mut">${esc(botSummary({ markets: p.cfg.markets || [], tfs: p.cfg.tfs || [], required: p.cfg.required || [] }))}</div><div class="actions"><button class="sm preLoad" data-i="${i}">Load into tester</button></div></div>`).join('');
+    <div class="small mut">${esc(botSummary({ markets: p.cfg.markets || [], tfs: p.cfg.tfs || [], required: p.cfg.required || [], combos: p.cfg.combos || [] }))}</div><div class="actions"><button class="sm preLoad" data-i="${i}">Load into tester</button></div></div>`).join('');
 }
 function drawBot(r) {
   const c = r.config, m = (v) => sgn(v);
   $('tBotHead').innerHTML = `<div class="row"><b style="font-size:18px">${esc(c.name || 'Bot')}</b><label class="small"><input type="checkbox" id="tBotOn" ${c.enabled ? 'checked' : ''}> On</label></div><div class="small mut">${esc(botSummary(c))}</div>
     <div style="font-size:28px;font-weight:700;margin-top:8px">${usd(r.balance)}</div><div class="small ${r.net >= 0 ? 'win' : 'loss'}">${r.net >= 0 ? '+' : ''}${r.startBalance ? ((r.balance - r.startBalance) / r.startBalance * 100).toFixed(2) : '0.00'}% since start · ${r.skipped} signals skipped</div>
     <div class="small" style="margin:10px 0">${r.closed || r.open ? `Net <b class="${r.net >= 0 ? 'win' : 'loss'}">${m(r.net)}</b> · Today <b class="${r.today >= 0 ? 'win' : 'loss'}">${m(r.today)}</b><br><span class="mut">${r.closed} closed${r.open ? `, ${r.open} open` : ''} · win rate ${r.winRate == null ? 'n/a' : (r.winRate * 100).toFixed(0) + '%'} · avg ${r.avgR == null ? 'n/a' : r.avgR + 'R'} · profit factor ${r.profitFactor ?? 'n/a'} · max drawdown $${r.maxDrawdown.toFixed(2)}</span>` : 'No trades yet. They appear when a fresh confirmed signal prints.'}</div>`;
-  $('tBotList').innerHTML = r.trades.map((x) => `<div class="list-item" style="cursor:default"><div><b>${esc(x.name)}</b> ${esc(x.tf)} <span class="badge ${x.dir}">${x.dir}</span><br><span class="mut">${esc(x.label)}${x.status === 'skipped' ? ' · skipped: ' + esc(x.why) : ` · ${x.qty}x at ${price(x.fill)}`}</span></div><div style="text-align:right"><b class="${x.status === 'win' ? 'win' : x.status === 'loss' ? 'loss' : ''}">${x.status === 'open' ? 'open' : x.status === 'skipped' ? '-' : m(x.pnl)}</b><br><span class="mut">${x.status === 'timeout' ? 'timed out' : ''}</span></div></div>`).join('');
+  $('tBotList').innerHTML = r.trades.map((x) => `<div class="list-item" style="cursor:default"><div><b>${esc(x.name)}</b> ${esc(x.tf)} <span class="badge ${x.dir}">${x.dir}</span><br><span class="mut">${esc(x.label)}${x.status === 'skipped' ? ' · skipped: ' + esc(x.why) : ` · ${x.qty}x at ${price(x.fill)}${x.via ? ' · via ' + esc(x.via) : ''}`}</span></div><div style="text-align:right"><b class="${x.status === 'win' ? 'win' : x.status === 'loss' ? 'loss' : ''}">${x.status === 'open' ? 'open' : x.status === 'skipped' ? '-' : m(x.pnl)}</b><br><span class="mut">${x.status === 'timeout' ? 'timed out' : ''}</span></div></div>`).join('');
   $('tBotEdit').hidden = viewBot === 'main';
 }
 async function loadBot() { if (!viewBot) return; try { drawBot(await api('/api/bots/' + viewBot)); } catch (e) { $('tBotHead').textContent = e.message; } }
@@ -171,7 +172,7 @@ async function save(asNew) {
   };
 
 // ---- events ----
-const apply = (keys, th, tfs, el, text) => { D.required = keys; D.th = { ...D.th, ...th }; if (tfs && tfs.length) D.tfs = tfs; keep(); syncUI(); if (el) { el.textContent = text; if ('disabled' in el) el.disabled = true; } };
+const apply = (keys, th, tfs, el, text) => { D.combos = []; D.required = keys; D.th = { ...D.th, ...th }; if (tfs && tfs.length) D.tfs = tfs; keep(); syncUI(); if (el) { el.textContent = text; if ('disabled' in el) el.disabled = true; } };
 function wire() {
   const R = root();
   $('tBack').onclick = () => (view === 'main' ? closeTester() : setView('main'));
@@ -194,6 +195,7 @@ function wire() {
     if (ch) { const key = ch.dataset.ch, all = key === 'markets' ? allSyms() : key === 'tfs' ? cfg.timeframes : Object.keys(meta.kinds); const s = sel(key, all); s.has(ch.dataset.v) ? s.delete(ch.dataset.v) : s.add(ch.dataset.v); D[key] = [...s]; keep(); syncUI(); return; }
     const al = t.closest && t.closest('a[data-all]');
     if (al) { e.preventDefault(); const key = al.dataset.all, all = key === 'markets' ? allSyms() : key === 'tfs' ? cfg.timeframes : Object.keys(meta.kinds); D[key] = sel(key, all).size === all.length ? [] : null; keep(); syncUI(); return; }
+    if (t.id === 'tComboClear') { e.preventDefault(); D.combos = []; keep(); syncUI(); return; }
     const useC = t.closest && t.closest('.useC'); if (useC) { const c = (window.ffCons || {})[useC.dataset.u]; if (c) apply(c.keys, c.th, c.tfs, useC, 'Loaded into the boxes above'); return; }
     const useF = t.closest && t.closest('.useF'); if (useF) { e.preventDefault(); const g = ((window.ffRes || {})[useF.dataset.u] || [])[Number(useF.dataset.k)]; if (g) apply(g.keys, g.th, null, useF, 'loaded into the boxes above'); return; }
     const pl = t.closest && t.closest('.preLoad'); if (pl) { const p = meta.presets[Number(pl.dataset.i)]; if (p) { editId = null; fromCfg(p.cfg, p.name); syncUI(); setView('main'); $('tRes').textContent = 'Preset loaded. Press Run test to see how it did on history, or Save bot to start paper trading it.'; } return; }

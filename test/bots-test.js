@@ -23,4 +23,9 @@ B.resetBot(a); assert.equal(B.getBotStats(a).trades.length, 0); assert.equal(B.g
 assert.ok(B.deleteBot(a)); assert.equal(B.listBots().length, 1); assert.equal(B.getBotStats(a), null); ok('delete');
 const r = await runBacktest({ markets: ['NQ=F'], tfs: ['5m'], onlyKinds: ['pullback'], days: 30, cfg: { maxTrades: 5, maxDailyLoss: 1e6, maxContracts: 3 } });
 assert.ok(r.recent.every((t) => t.label === 'Trend pullback to EMA') && r.coverage.length === 1); ok('backtest honours setup types (' + r.trades + ' trades)');
+const { PRESETS } = await import('../src/presets.js'); const pre = PRESETS.find((x) => x.id === 'all-in-one');
+const rc = await runBacktest({ markets: ['NQ=F'], tfs: ['5m', '15m'], days: 60, cfg: { maxTrades: 50, maxDailyLoss: 1e6, maxContracts: 3 }, combos: pre.cfg.combos, maxOpen: 5 });
+const rn = await runBacktest({ markets: ['NQ=F'], tfs: ['5m', '15m'], days: 60, cfg: { maxTrades: 50, maxDailyLoss: 1e6, maxContracts: 3 }, maxOpen: 5 });
+assert.ok(rc.trades <= rn.trades && (rc.skipped['filters not met: no filter set matched'] || 0) > 0); ok('filter sets: ' + rc.trades + ' of ' + rn.trades + ' trades fit a set');
+const cb = B.createBot('Sets', pre.cfg); assert.equal(B.getBotStats(cb).config.combos.length, pre.cfg.combos.length); assert.deepEqual(B.getBotStats(cb).config.tfs, ['5m', '15m', '30m']); ok('preset saves as a bot with all sets');
 console.log(n + ' bot checks passed'); process.exit(0);

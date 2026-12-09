@@ -18,11 +18,13 @@ const num = (v, lo, hi) => { if (v === null || v === '' || v === undefined) retu
 // Leverage cap: position value (price x point value x contracts) may not exceed leverage x account balance. 0 or unset = no cap.
 export function leverageMax(lev, balance, price, pointValue) { return lev > 0 ? Math.floor(lev * Math.max(0, balance) / (price * pointValue)) : Infinity; }
 
+export const comboName = (c) => c.keys.map((k) => (k === 'vol' ? 'vol ' + c.th.vol + 'x' : k === 'conf' ? 'conf ' + c.th.conf : k === 'rr' ? 'R:R ' + c.th.rr : k)).join(' + ');
+
 // One paper account. Every saved bot is its own account with its own file, rules and results.
 export function createPaperBot(file, initial = {}, mem = false) {
-  const st = (mem ? null : load(file, null)) || { enabled: true, name: '', markets: [], kinds: [], riskUsd: null, minRR: null, maxTrades: null, maxDailyLoss: null, maxContracts: null, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, maxOpen: 1, required: [], tfs: [], th: DEFAULT_TH, leverage: {}, trades: [], ...initial };
+  const st = (mem ? null : load(file, null)) || { enabled: true, name: '', markets: [], kinds: [], riskUsd: null, minRR: null, maxTrades: null, maxDailyLoss: null, maxContracts: null, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, maxOpen: 1, required: [], combos: [], tfs: [], th: DEFAULT_TH, leverage: {}, trades: [], ...initial };
   const persist = () => { if (!mem) save(file, st); };
-  const config = () => ({ enabled: st.enabled, name: st.name || '', markets: st.markets || [], kinds: st.kinds || [], riskUsd: st.riskUsd ?? null, minRR: st.minRR ?? null, maxTrades: st.maxTrades ?? null, maxDailyLoss: st.maxDailyLoss ?? null, maxContracts: st.maxContracts ?? null, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne === true, maxOpen: st.maxOpen || 1, required: st.required || [], tfs: st.tfs || [], th: st.th || DEFAULT_TH, leverage: st.leverage || {} });
+  const config = () => ({ enabled: st.enabled, name: st.name || '', markets: st.markets || [], kinds: st.kinds || [], riskUsd: st.riskUsd ?? null, minRR: st.minRR ?? null, maxTrades: st.maxTrades ?? null, maxDailyLoss: st.maxDailyLoss ?? null, maxContracts: st.maxContracts ?? null, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne === true, maxOpen: st.maxOpen || 1, required: st.required || [], combos: st.combos || [], tfs: st.tfs || [], th: st.th || DEFAULT_TH, leverage: st.leverage || {} });
   function setConfig(b = {}) {
     if ('enabled' in b) st.enabled = !!b.enabled;
     if (typeof b.name === 'string') st.name = b.name.trim().slice(0, 40);
@@ -32,6 +34,7 @@ export function createPaperBot(file, initial = {}, mem = false) {
     { const mo = num(b.maxOpen, 1, 10); if (mo !== undefined) st.maxOpen = Math.round(mo); }
     if ('required' in b) st.required = cleanKeys(b.required);
     if (b.th) st.th = cleanTh(b.th);
+    if ('combos' in b) st.combos = Array.isArray(b.combos) ? b.combos.slice(0, 20).map((c) => ({ keys: cleanKeys(c?.keys), th: cleanTh(c?.th) })).filter((c) => c.keys.length) : [];
     if ('tfs' in b) st.tfs = Array.isArray(b.tfs) ? b.tfs.filter((x) => TFS.includes(x)) : [];
     if ('markets' in b) st.markets = Array.isArray(b.markets) ? b.markets.filter((x) => SYMS.has(x)) : [];
     if ('kinds' in b) st.kinds = Array.isArray(b.kinds) ? b.kinds.filter((x) => KINDS.has(x)) : [];
@@ -83,7 +86,15 @@ export function createPaperBot(file, initial = {}, mem = false) {
       const spec = CONTRACTS[s.symbol]; if (!spec) continue;
       const day = today(now);
       let filterWhy = null;
-      if ((st.required || []).length) { try { const raw = await liveRaw(s); const miss = raw ? failed(raw, st.required, st.th || DEFAULT_TH) : ['no data']; if (miss.length) filterWhy = `filters not met: ${miss.join(', ')}`; } catch { filterWhy = 'filters could not be checked'; } }
+      let via = null;
+      if ((st.required || []).length || (st.combos || []).length) {
+        try {
+          const raw = await liveRaw(s);
+          const miss = raw ? failed(raw, st.required || [], st.th || DEFAULT_TH) : ['no data'];
+          if (miss.length) filterWhy = `filters not met: ${miss.join(', ')}`;
+          else if ((st.combos || []).length) { const hit = st.combos.find((c) => !failed(raw, c.keys, c.th).length); if (hit) via = comboName(hit); else filterWhy = 'no filter set matched'; }
+        } catch { filterWhy = 'filters could not be checked'; }
+      }
       const todays = st.trades.filter((t) => today(t.takenAt) === day);
       const log = (why) => { st.trades.unshift({ id: s.id, symbol: s.symbol, name: s.name, tf: s.tf, dir: s.dir, label: s.label, status: 'skipped', why, takenAt: now, pnl: 0 }); st.trades = st.trades.slice(0, 500); persist(); };
       if (filterWhy) { log(filterWhy); continue; }
@@ -103,7 +114,7 @@ export function createPaperBot(file, initial = {}, mem = false) {
       if (levMax < 1) { log(`leverage cap ${st.leverage[s.symbol]}x too low for one contract`); continue; }
       qty = Math.min(qty, levMax);
       if (qty < 1) { log(`stop is ${riskPts.toFixed(2)} pts; $${riskUsd} risk allows at most ${(riskUsd / spec.pointValue).toFixed(2)} pts with one contract`); continue; }
-      st.trades.unshift({ id: s.id, symbol: s.symbol, name: s.name, tf: s.tf, dir: s.dir, label: s.label, qty, fill, stop: s.stop, target: s.target, rr: rewardPts / riskPts, openedAt: Math.ceil(s.signal.closesAt / 1000), takenAt: now, status: 'open', pnl: null, r: null });
+      st.trades.unshift({ id: s.id, symbol: s.symbol, name: s.name, tf: s.tf, dir: s.dir, label: s.label, qty, fill, stop: s.stop, target: s.target, rr: rewardPts / riskPts, openedAt: Math.ceil(s.signal.closesAt / 1000), takenAt: now, via, status: 'open', pnl: null, r: null });
       st.trades = st.trades.slice(0, 500);
       persist();
     }
