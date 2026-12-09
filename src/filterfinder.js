@@ -7,24 +7,13 @@ import { getCandles } from './providers.js';
 import { computeIndicators, findPivots } from './indicators.js';
 import { makeCtx, detect, signalPrinted } from './setups.js';
 import { CONTRACTS } from './broker.js';
+import { FILTERS, HTF, DEFAULT_TH, rawFeatures, flagsOf } from './filters.js';
+export { FILTERS };
 
 const MAX_HOURS = 12;
-const HTF = { '5m': '1h', '15m': '1h', '30m': '4h', '1h': '4h' };
-export const FILTERS = [
-  ['trend', 'Trend: price above EMA50 above EMA200 (for shorts, the reverse)'],
-  ['super', 'Supertrend points the same way'],
-  ['htf', 'Higher timeframe supertrend agrees'],
-  ['vwap', 'Price on the right side of VWAP'],
-  ['rsi', 'RSI has room (45-70 long, 30-55 short)'],
-  ['vol', 'Volume at least 1.2x its 20-bar average'],
-  ['conf', 'Confluence score 65 or more'],
-  ['rr', 'Reward:risk 2.5 or more'],
-  ['session', 'US regular session (9:30-16:00 ET)'],
-];
 const r2 = (v) => Math.round(v * 100) / 100;
-const etHM = (sec) => { const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hour12: false, weekday: 'short' }).formatToParts(new Date(sec * 1000)); const g = (t) => p.find((x) => x.type === t)?.value; return { h: Number(g('hour')) % 24, m: Number(g('minute')), wd: g('weekday') }; };
 
-export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffles = 150 } = {}) {
+export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffles = 150, sweepKeys = null } = {}) {
   const syms = MARKETS.map((m) => m.symbol).filter((s) => CONTRACTS[s]);
   const rows = [];
   for (const sym of syms) {
@@ -53,23 +42,28 @@ export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffle
             if (b.t - c[i].t > MAX_HOURS * 3600) { exit = b.c; break; }
           }
           if (exit == null) continue;
-          const px = c[i].c, rs = ind.rsi[i], hm = etHM(closeAt);
-          const f = {
-            trend: long ? px > ind.ema50[i] && ind.ema50[i] > ind.ema200[i] : px < ind.ema50[i] && ind.ema50[i] < ind.ema200[i],
-            super: ind.st.dir[i] === sign,
-            htf: !!(h && hp >= 0 && h.ind.st.dir[hp] === sign),
-            vwap: Number.isFinite(ind.vwap[i]) && (long ? px > ind.vwap[i] : px < ind.vwap[i]),
-            rsi: long ? rs >= 45 && rs <= 70 : rs >= 30 && rs <= 55,
-            vol: ind.volRatio[i] >= 1.2,
-            conf: s.confluence >= 65,
-            rr: reward / risk >= 2.5,
-            session: !['Sat', 'Sun'].includes(hm.wd) && (hm.h * 60 + hm.m) > 9 * 60 + 30 && (hm.h * 60 + hm.m) <= 16 * 60,
-          };
-          let mask = 0; FILTERS.forEach(([k], b) => { if (f[k]) mask |= 1 << b; });
-          rows.push({ t: c[i].t, tf, mask, r: (exit - fill) * sign / risk - fee / (risk * spec.pointValue) });
+          const raw = rawFeatures({ c, ind, i, long, tfSec: sec, h, hp, confluence: s.confluence, rr: reward / risk });
+          rows.push({ t: c[i].t, tf, raw, long, sym, r: (exit - fill) * sign / risk - fee / (risk * spec.pointValue) });
         }
       }
     }
+  }
+  const applyTh = (th) => { for (const x of rows) { const f = flagsOf(x.raw, th); let m = 0; FILTERS.forEach(([k], b) => { if (f[k]) m |= 1 << b; }); x.mask = m; } };
+  applyTh(DEFAULT_TH);
+  const UNIVERSES = [['Hourly and 4-hour (about a year)', ['1h', '4h'], 'Longest history, so the earlier and later periods are real.'], ['5m, 15m and 30m (about 60 days)', ['5m', '15m', '30m'], 'Short history: treat as a weaker clue.']];
+  if (sweepKeys) { // robustness check: does the edge survive when the numeric thresholds move?
+    const keys = sweepKeys.filter((k) => FILTERS.some(([x]) => x === k)); const need = keys.reduce((m, k) => m | (1 << FILTERS.findIndex(([x]) => x === k)), 0);
+    const grid = { vol: keys.includes('vol') ? [1.0, 1.2, 1.5, 2.0] : [DEFAULT_TH.vol], conf: keys.includes('conf') ? [50, 55, 65, 75] : [DEFAULT_TH.conf], rr: keys.includes('rr') ? [2, 2.5, 3] : [DEFAULT_TH.rr] };
+    const out = UNIVERSES.map(([name, tfs]) => {
+      const T = rows.filter((x) => tfs.includes(x.tf)).sort((a, b) => a.t - b.t); const lines = [];
+      const split = T.length ? T[0].t + (T[T.length - 1].t - T[0].t) * 0.6 : 0;
+      for (const vol of grid.vol) for (const conf of grid.conf) for (const rr of grid.rr) {
+        applyTh({ vol, conf, rr }); const a = T.filter((x) => (x.mask & need) === need); const e = (arr) => (arr.length ? r2(arr.reduce((q, x) => q + x.r, 0) / arr.length) : null);
+        lines.push({ vol: keys.includes('vol') ? vol : null, conf: keys.includes('conf') ? conf : null, rr: keys.includes('rr') ? rr : null, n: a.length, win: a.length ? Math.round(a.filter((x) => x.r > 0).length / a.length * 100) : null, exp: e(a), earlier: e(a.filter((x) => x.t < split)), later: e(a.filter((x) => x.t >= split)) });
+      }
+      return { name, signals: T.length, lines };
+    });
+    return { sweep: out, keys };
   }
   const combos = [0]; // 0 = no filter (baseline)
   const nF = FILTERS.length;
@@ -98,10 +92,7 @@ export async function findFilters({ minRR = 1.5, fee = 1, slipTicks = 1, shuffle
   };
   return {
     filters: FILTERS.map(([k, d]) => ({ key: k, desc: d })),
-    universes: [
-      universe('Hourly and 4-hour (about a year)', ['1h', '4h'], 'Longest history, so the earlier and later periods are real.'),
-      universe('5m, 15m and 30m (about 60 days)', ['5m', '15m', '30m'], 'Short history: treat as a weaker clue.'),
-    ],
+    universes: UNIVERSES.map(([n, t, no]) => universe(n, t, no)),
     assumptions: { minRR, fee, slipTicks },
   };
 }

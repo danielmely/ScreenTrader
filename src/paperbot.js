@@ -4,19 +4,22 @@ import { getCandles } from './providers.js';
 import { CONTRACTS } from './broker.js';
 import { brokerConfig } from './autotrade.js';
 import { load, save } from './store.js';
+import { liveRaw, failed, cleanKeys, cleanTh, DEFAULT_TH } from './filters.js';
 
-const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, maxOpen: 1, leverage: {}, trades: [] });
+const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, maxOpen: 1, required: [], th: DEFAULT_TH, leverage: {}, trades: [] });
 const persist = () => save('paperbot.json', st);
 const MAX_HOURS = 12; // a trade still open after this long is closed at the latest price
 const today = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne === true, maxOpen: st.maxOpen || 1, leverage: st.leverage || {} }; }
+export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne === true, maxOpen: st.maxOpen || 1, required: st.required || [], th: st.th || DEFAULT_TH, leverage: st.leverage || {} }; }
 export function setPaperBotConfig(b) {
   if ('enabled' in b) st.enabled = !!b.enabled;
   const c = Number(b.commission); if (Number.isFinite(c) && c >= 0 && c <= 50) st.commission = c;
   const k = Number(b.slipTicks); if (Number.isFinite(k) && k >= 0 && k <= 20) st.slipTicks = Math.round(k);
   if (b.leverage && typeof b.leverage === 'object') st.leverage = { ...b.leverage };
   { const mo = Math.round(Number(b.maxOpen)); if (Number.isFinite(mo) && mo >= 1 && mo <= 10) st.maxOpen = mo; }
+  if ('required' in b) st.required = cleanKeys(b.required);
+  if (b.th) st.th = cleanTh(b.th);
   if ('minOne' in b) st.minOne = !!b.minOne;
   const sb = Number(b.startBalance); if (Number.isFinite(sb) && sb >= 100 && sb <= 10000000) st.startBalance = Math.round(sb);
   persist();
@@ -58,8 +61,11 @@ export async function paperBotTick(setups, riskUsd, now = Date.now()) {
     if (age < -5000 || age > 120000) continue;       // same freshness rule as the live bot
     const spec = CONTRACTS[s.symbol]; if (!spec) continue;
     const day = today(now);
+    let filterWhy = null;
+    if ((st.required || []).length) { try { const raw = await liveRaw(s); const miss = raw ? failed(raw, st.required, st.th || DEFAULT_TH) : ['no data']; if (miss.length) filterWhy = `filters not met: ${miss.join(', ')}`; } catch { filterWhy = 'filters could not be checked'; } }
     const todays = st.trades.filter((t) => today(t.takenAt) === day);
     const log = (why) => { st.trades.unshift({ id: s.id, symbol: s.symbol, name: s.name, tf: s.tf, dir: s.dir, label: s.label, status: 'skipped', why, takenAt: now, pnl: 0 }); st.trades = st.trades.slice(0, 500); persist(); };
+    if (filterWhy) { log(filterWhy); continue; }
     const taken = todays.filter((t) => t.status !== 'skipped');
     if (taken.length >= cfg.maxTrades) { log(`max ${cfg.maxTrades} trades per day`); continue; }
     const lossToday = taken.filter((t) => t.status !== 'open').reduce((a, t) => a + Math.min(0, t.pnl || 0), 0);

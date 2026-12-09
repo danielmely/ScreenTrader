@@ -189,10 +189,10 @@ if (process.env.AUTO_SCAN !== '0' && (telegramEnabled() || brokerConfigured() ||
 }
 
 let btBusy = false;
-app.post('/api/filterfinder', async (_req, res) => {
+app.post('/api/filterfinder', async (req, res) => {
   if (btBusy) return res.status(429).json({ error: 'A backtest or search is already running.' });
   btBusy = true;
-  try { res.json(await findFilters({ minRR: settings.minRR, fee: settings.fee, slipTicks: settings.slipTicks })); }
+  try { const sk = Array.isArray((req.body || {}).sweep) ? req.body.sweep : null; res.json(await findFilters({ minRR: settings.minRR, fee: settings.fee, slipTicks: settings.slipTicks, sweepKeys: sk })); }
   catch (e) { res.status(500).json({ error: e.message }); } finally { btBusy = false; }
 });
 app.post('/api/strategyfinder', async (req, res) => {
@@ -207,7 +207,7 @@ app.post('/api/backtest', async (req, res) => {
   try {
     const b = req.body || {};
     res.json(await runBacktest({ markets: Array.isArray(b.markets) ? b.markets.filter((x) => knownSyms.has(x)) : settings.markets, tfs: Array.isArray(b.tfs) ? b.tfs.filter((x) => knownTfs.has(x)) : settings.tfs,
-      days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks, minOne: paperBotConfig().minOne, leverage: settings.leverage || {}, startBalance: paperBotConfig().startBalance, maxOpen: paperBotConfig().maxOpen }));
+      days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks, minOne: paperBotConfig().minOne, required: paperBotConfig().required, th: paperBotConfig().th, leverage: settings.leverage || {}, startBalance: paperBotConfig().startBalance, maxOpen: paperBotConfig().maxOpen }));
   } catch (e) { res.status(500).json({ error: e.message }); } finally { btBusy = false; }
 });
 app.get('/api/paperbot', async (_req, res) => { await resolvePaperBot(); res.json(paperBotStats()); });

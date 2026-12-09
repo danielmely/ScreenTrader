@@ -9,29 +9,38 @@ import { computeIndicators, findPivots } from './indicators.js';
 import { makeCtx, detect, signalPrinted } from './setups.js';
 import { CONTRACTS } from './broker.js';
 import { leverageMax } from './paperbot.js';
+import { HTF, rawFeatures, failed } from './filters.js';
 
 const MAX_HOURS = 12;
 const et = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000, maxOpen = 1 }) {
+export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000, maxOpen = 1, required = [], th = null }) {
   days = Math.min(365, Math.max(1, Math.round(days)));
   const since = Date.now() / 1000 - days * 86400;
   const syms = (markets?.length ? markets : MARKETS.map((m) => m.symbol)).filter((s) => bySymbol.get(s) && CONTRACTS[s]);
   const tfKeys = (tfs?.length ? tfs : Object.keys(TIMEFRAMES)).filter((t) => TIMEFRAMES[t]);
   const events = []; const coverage = [];
-  for (const sym of syms) for (const tf of tfKeys) {
-    let c; try { c = await getCandles(sym, tf, { long: true }); } catch (e) { coverage.push({ symbol: sym, tf, error: e.message }); continue; }
-    const sec = TIMEFRAMES[tf].sec;
-    const ctx = makeCtx(c, computeIndicators(c), findPivots(c));
-    coverage.push({ symbol: sym, tf, from: c[0].t * 1000, to: c[c.length - 1].t * 1000, bars: c.length });
-    for (let i = 61; i < c.length; i++) {
-      if (c[i].t < since) continue;
-      for (const s of detect(ctx, i - 1)) {
-        if (!signalPrinted(s, c[i])) continue;
-        const entry = c[i].c, sign = s.dir === 'long' ? 1 : -1;
-        const risk = (entry - s.stop) * sign, reward = (s.target - entry) * sign;
-        if (!(risk > 0) || reward / risk < Math.max(1, minRR)) continue;
-        events.push({ t: c[i].t + sec, symbol: sym, tf, dir: s.dir, label: s.label, type: s.type, entry, stop: s.stop, target: s.target, conf: s.confluence, c, i, sec });
+  const needHtf = required.includes('htf');
+  for (const sym of syms) {
+    const cache = {};
+    const load = async (tf) => { if (cache[tf]) return cache[tf]; const c = await getCandles(sym, tf, { long: true }); const ind = computeIndicators(c); return (cache[tf] = { c, ind, ctx: makeCtx(c, ind, findPivots(c)) }); };
+    for (const tf of tfKeys) {
+      let d; try { d = await load(tf); } catch (e) { coverage.push({ symbol: sym, tf, error: e.message }); continue; }
+      const { c, ind, ctx } = d, sec = TIMEFRAMES[tf].sec;
+      let h = null; if (required.length && HTF[tf]) { try { h = await load(HTF[tf]); } catch {} }
+      const hsec = h ? TIMEFRAMES[HTF[tf]].sec : 0; let hp = -1;
+      coverage.push({ symbol: sym, tf, from: c[0].t * 1000, to: c[c.length - 1].t * 1000, bars: c.length });
+      for (let i = 61; i < c.length; i++) {
+        if (h) { while (hp + 1 < h.c.length && h.c[hp + 1].t + hsec <= c[i].t + sec) hp++; }
+        if (c[i].t < since) continue;
+        for (const s of detect(ctx, i - 1)) {
+          if (!signalPrinted(s, c[i])) continue;
+          const entry = c[i].c, sign = s.dir === 'long' ? 1 : -1;
+          const risk = (entry - s.stop) * sign, reward = (s.target - entry) * sign;
+          if (!(risk > 0) || reward / risk < Math.max(1, minRR)) continue;
+          const miss = required.length ? failed(rawFeatures({ c, ind, i, long: sign === 1, tfSec: sec, h, hp, confluence: s.confluence, rr: reward / risk }), required, th || undefined) : [];
+          events.push({ t: c[i].t + sec, symbol: sym, tf, dir: s.dir, label: s.label, type: s.type, entry, stop: s.stop, target: s.target, conf: s.confluence, c, i, sec, miss });
+        }
       }
     }
   }
@@ -43,6 +52,7 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
   const openCloses = [];
   const perDay = new Map();
   for (const e of events) {
+    if (e.miss && e.miss.length) { skip(`filters not met: ${e.miss.join(', ')}`); continue; }
     if (openCloses.filter((x) => x > e.t).length >= maxOpen) { skip(maxOpen > 1 ? `max ${maxOpen} open trades reached` : 'another position was open'); continue; }
     const spec = CONTRACTS[e.symbol]; const day = et(e.t * 1000);
     const d = perDay.get(day) || { n: 0, loss: 0 }; perDay.set(day, d);
@@ -92,6 +102,6 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
     stats: (() => { const w = trades.filter((t) => t.pnl > 0), l = trades.filter((t) => t.pnl <= 0); const avg = (a, f) => (a.length ? a.reduce((x, t) => x + f(t), 0) / a.length : null); const aw = avg(w, (t) => t.r), al = avg(l, (t) => Math.abs(t.r)); return { avgWinR: aw == null ? null : Math.round(aw * 100) / 100, avgLossR: al == null ? null : Math.round(al * 100) / 100, breakEvenWinRate: aw != null && al != null ? Math.round(al / (aw + al) * 1000) / 1000 : null, avgWin: avg(w, (t) => t.pnl) == null ? null : Math.round(avg(w, (t) => t.pnl) * 100) / 100, avgLoss: avg(l, (t) => t.pnl) == null ? null : Math.round(avg(l, (t) => t.pnl) * 100) / 100 }; })(),
     byMarket: group('name'), byTimeframe: group('tf'), bySetup: group('label').slice(0, 12), curve, skipped,
     recent: trades.slice(-40).reverse(), coverage,
-    assumptions: { maxOpen, riskUsd, minRR, fee, slipTicks, maxContracts: cfg.maxContracts, maxTradesPerDay: cfg.maxTrades, maxDailyLoss: cfg.maxDailyLoss },
+    assumptions: { maxOpen, required, riskUsd, minRR, fee, slipTicks, maxContracts: cfg.maxContracts, maxTradesPerDay: cfg.maxTrades, maxDailyLoss: cfg.maxDailyLoss },
   };
 }
