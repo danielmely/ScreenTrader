@@ -10,7 +10,7 @@ import { addBar, feedStatus } from './src/feed.js';
 import { getFollow } from './src/follow.js';
 import { parseWebhookBody, redact } from './src/parse.js';
 import { take, resolveAll, remove } from './src/paper.js';
-import { sendTelegram, telegramEnabled, formatSetup } from './src/telegram.js';
+import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -142,10 +142,13 @@ app.post('/api/telegram/test', async (_req, res) => {
   lastTgTest = Date.now();
   if (!telegramEnabled()) return res.status(400).json({ error: 'Telegram is not set up yet. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID on the server.' });
   const ok = await sendTelegram('ScreenTrader test: Telegram alerts are working.');
-  res.status(ok ? 200 : 502).json(ok ? { ok: true } : { error: 'Telegram rejected the message. Check the bot token and chat id.' });
+  const err = lastTelegramError || '';
+  const hint = /chat not found/i.test(err) ? ' The chat ID is wrong, or you have not sent your bot a message yet: open the bot in Telegram, tap Start, send "hi", then tap Find my chat ID.'
+    : /unauthorized|404/i.test(err) ? ' The bot token looks wrong.' : /bot was blocked/i.test(err) ? ' Unblock the bot in Telegram.' : '';
+  res.status(ok ? 200 : 502).json(ok ? { ok: true } : { error: `Telegram said: ${err || 'no reply'}.${hint}` });
 });
 app.get('/api/telegram/chat', async (_req, res) => {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
   if (!token) return res.status(400).json({ error: 'Add TELEGRAM_BOT_TOKEN on the server first.' });
   try {
     const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates`, { signal: AbortSignal.timeout(10000) });

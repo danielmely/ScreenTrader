@@ -1,17 +1,25 @@
 // Optional Telegram alerts. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to turn on.
 export const telegramEnabled = () => !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
 
+export let lastTelegramError = '';
+
 export async function sendTelegram(text) {
   if (!telegramEnabled()) return false;
   try {
-    const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    const res = await fetch(`https://api.telegram.org/bot${String(process.env.TELEGRAM_BOT_TOKEN).trim()}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: String(process.env.TELEGRAM_CHAT_ID).trim(), text, disable_web_page_preview: true }),
       signal: AbortSignal.timeout(10000),
     });
-    return res.ok;
+    if (res.ok) { lastTelegramError = ''; return true; }
+    let desc = '';
+    try { desc = (await res.json()).description || ''; } catch {}
+    lastTelegramError = `${res.status} ${desc}`.trim();
+    console.error('telegram:', lastTelegramError);
+    return false;
   } catch (e) {
+    lastTelegramError = e.message;
     console.error('telegram:', e.message);
     return false;
   }
