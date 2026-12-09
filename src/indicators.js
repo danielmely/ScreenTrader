@@ -109,17 +109,109 @@ export function levelsAt(pivots, i, a, lookback = 400) {
   return levels;
 }
 
+export function macd(vals, fast = 12, slow = 26, sig = 9) {
+  const ef = ema(vals, fast), es = ema(vals, slow);
+  const line = vals.map((_, i) => (Number.isFinite(ef[i]) && Number.isFinite(es[i]) ? ef[i] - es[i] : NaN));
+  const sigOut = new Array(vals.length).fill(NaN);
+  const first = line.findIndex(Number.isFinite);
+  if (first >= 0) {
+    const e = ema(line.slice(first), sig);
+    e.forEach((v, k) => { sigOut[first + k] = v; });
+  }
+  const hist = line.map((v, i) => (Number.isFinite(v) && Number.isFinite(sigOut[i]) ? v - sigOut[i] : NaN));
+  return { line, sig: sigOut, hist };
+}
+
+export function stochastic(candles, n = 14, smoothK = 3, smoothD = 3) {
+  const raw = candles.map((b, i) => {
+    if (i < n - 1) return NaN;
+    let hi = -Infinity, lo = Infinity;
+    for (let j = i - n + 1; j <= i; j++) { hi = Math.max(hi, candles[j].h); lo = Math.min(lo, candles[j].l); }
+    return hi > lo ? (100 * (b.c - lo)) / (hi - lo) : 50;
+  });
+  const smooth = (arr, m) => arr.map((_, i) => {
+    if (i < m - 1) return NaN;
+    let sum = 0;
+    for (let j = i - m + 1; j <= i; j++) { if (!Number.isFinite(arr[j])) return NaN; sum += arr[j]; }
+    return sum / m;
+  });
+  const k = smooth(raw, smoothK);
+  return { k, d: smooth(k, smoothD) };
+}
+
+// Supertrend: dir[i] = 1 (uptrend) or -1 (downtrend). Uses only data up to bar i.
+export function supertrend(candles, atrArr, mult = 3) {
+  const n = candles.length;
+  const dir = new Array(n).fill(0), line = new Array(n).fill(NaN);
+  let fu = NaN, fl = NaN;
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(atrArr[i])) continue;
+    const hl2 = (candles[i].h + candles[i].l) / 2;
+    const bu = hl2 + mult * atrArr[i], bl = hl2 - mult * atrArr[i];
+    const pc = i > 0 ? candles[i - 1].c : candles[i].c;
+    fu = !Number.isFinite(fu) || bu < fu || pc > fu ? bu : fu;
+    fl = !Number.isFinite(fl) || bl > fl || pc < fl ? bl : fl;
+    const prevDir = dir[i - 1] || 1;
+    let d = prevDir;
+    if (prevDir === 1 && candles[i].c < fl) d = -1;
+    else if (prevDir === -1 && candles[i].c > fu) d = 1;
+    dir[i] = d;
+    line[i] = d === 1 ? fl : fu;
+  }
+  return { dir, line };
+}
+
+// Highest high / lowest low of the PREVIOUS n bars (excludes the current bar, so a close beyond it is a breakout).
+export function donchian(candles, n = 20) {
+  const hi = new Array(candles.length).fill(NaN), lo = new Array(candles.length).fill(NaN);
+  for (let i = n; i < candles.length; i++) {
+    let h = -Infinity, l = Infinity;
+    for (let j = i - n; j < i; j++) { h = Math.max(h, candles[j].h); l = Math.min(l, candles[j].l); }
+    hi[i] = h; lo[i] = l;
+  }
+  return { hi, lo };
+}
+
+// Session VWAP, reset daily at 18:00 New York time (23:00 UTC, no daylight-saving adjustment). NaN when the market reports no volume.
+export function vwap(candles) {
+  const out = new Array(candles.length).fill(NaN);
+  let key = null, pv = 0, vol = 0;
+  candles.forEach((b, i) => {
+    const k = Math.floor((b.t - 23 * 3600) / 86400);
+    if (k !== key) { key = k; pv = 0; vol = 0; }
+    const v = b.v || 0;
+    pv += ((b.h + b.l + b.c) / 3) * v;
+    vol += v;
+    if (vol > 0) out[i] = pv / vol;
+  });
+  return out;
+}
+
 export function computeIndicators(candles) {
   const closes = candles.map((b) => b.c);
   const bb = bollinger(closes, 20, 2);
+  const at = atr(candles, 14);
   return {
+    ema9: ema(closes, 9),
     ema20: ema(closes, 20),
+    ema21: ema(closes, 21),
     ema50: ema(closes, 50),
+    ema100: ema(closes, 100),
     ema200: ema(closes, 200),
+    sma10: sma(closes, 10),
+    sma20: sma(closes, 20),
+    sma50: sma(closes, 50),
+    sma100: sma(closes, 100),
+    sma200: sma(closes, 200),
     bbU: bb.up,
     bbL: bb.lo,
     bbM: bb.mid,
-    atr: atr(candles, 14),
+    atr: at,
     rsi: rsi(closes, 14),
+    macd: macd(closes),
+    stoch: stochastic(candles),
+    st: supertrend(candles, at, 3),
+    don: donchian(candles, 20),
+    vwap: vwap(candles),
   };
 }

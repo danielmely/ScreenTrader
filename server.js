@@ -97,29 +97,64 @@ app.delete('/api/paper/:id', (req, res) => {
 });
 
 // ---- Background scan + Telegram ----
+// Runs 20 seconds after every candle close (5m and up, so every 5 minutes on the clock), then again 70 seconds later in case a
+// feed candle or data arrived late. Sends a Telegram message for every confirmed signal and for waiting setups with a backtest edge.
 const notified = new Set();
 async function backgroundScan() {
   try {
-    const r = await scan([], []);
+    const r = await scan([], [], { force: true });
     lastScan = r;
-    const minEv = Number(process.env.NOTIFY_MIN_EV || 0.1);
-    for (const s of r.setups.slice(0, 5)) {
-      if (!s.edge || s.ev < minEv) continue;
+    const minEv = Number(process.env.NOTIFY_MIN_EV || 0.05);
+    let sent = 0;
+    for (const s of r.setups) {
+      if (!(s.status === 'CONFIRMED' || (s.edge && s.ev >= minEv))) continue;
       const key = `${s.id}|${s.status}`;
       if (notified.has(key)) continue;
       notified.add(key);
-      if (notified.size > 500) notified.clear();
-      await sendTelegram(formatSetup(s));
+      if (notified.size > 1000) notified.clear();
+      if (sent >= 8) continue;
+      if (await sendTelegram(formatSetup(s))) sent++;
     }
   } catch (e) {
     console.error('background scan:', e.message);
   }
 }
-if (process.env.AUTO_SCAN !== '0' && telegramEnabled()) {
-  const every = Math.max(1, Number(process.env.SCAN_INTERVAL_MIN || 5)) * 60000;
-  setInterval(backgroundScan, every);
-  setTimeout(backgroundScan, 5000);
-  console.log(`Background scan every ${every / 60000} min, Telegram on`);
+function scheduleBackground() {
+  const step = 300; // seconds: the shortest timeframe we scan
+  const now = Date.now() / 1000;
+  const next = (Math.floor(now / step) + 1) * step + 20;
+  setTimeout(() => {
+    backgroundScan();
+    setTimeout(backgroundScan, 50000);
+    scheduleBackground();
+  }, Math.max(1000, (next - now) * 1000));
 }
+if (process.env.AUTO_SCAN !== '0' && telegramEnabled()) {
+  scheduleBackground();
+  setTimeout(backgroundScan, 5000);
+  console.log('Background scan after each candle close, Telegram on');
+}
+
+// Telegram helpers for the app's menu: send a test message, and find the chat id from the bot's latest messages.
+let lastTgTest = 0;
+app.post('/api/telegram/test', async (_req, res) => {
+  if (Date.now() - lastTgTest < 10000) return res.status(429).json({ error: 'Wait a few seconds between tests.' });
+  lastTgTest = Date.now();
+  if (!telegramEnabled()) return res.status(400).json({ error: 'Telegram is not set up yet. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID on the server.' });
+  const ok = await sendTelegram('ScreenTrader test: Telegram alerts are working.');
+  res.status(ok ? 200 : 502).json(ok ? { ok: true } : { error: 'Telegram rejected the message. Check the bot token and chat id.' });
+});
+app.get('/api/telegram/chat', async (_req, res) => {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return res.status(400).json({ error: 'Add TELEGRAM_BOT_TOKEN on the server first.' });
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates`, { signal: AbortSignal.timeout(10000) });
+    const j = await r.json();
+    if (!j.ok) return res.status(502).json({ error: 'Telegram rejected the bot token.' });
+    const chats = new Map();
+    for (const u of j.result || []) { const c = (u.message || u.channel_post || u.my_chat_member)?.chat; if (c) chats.set(String(c.id), c.title || [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || 'chat'); }
+    res.json({ chats: [...chats].map(([id, name]) => ({ id, name })) });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
 
 app.listen(PORT, () => console.log(`ScreenTrader on :${PORT} (data: ${providerName()})`));

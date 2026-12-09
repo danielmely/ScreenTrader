@@ -65,6 +65,8 @@
   #drawer.open { transform:none; }
   #drawer .dhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
   #drawer .dhead b { font-size:16px; }
+  .mitem { width:100%; display:flex; justify-content:space-between; align-items:center; background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:12px; padding:14px; font-size:15px; font-weight:600; margin:8px 0; text-align:left; }
+  .mitem span { color:var(--mut); font-size:20px; }
 </style>
 </head>
 <body>
@@ -74,10 +76,13 @@
 </header>
 <div id="backdrop"></div>
 <aside id="drawer" aria-hidden="true">
-  <div class="dhead"><b>Menu</b><button class="sm" id="closeMenu">Close</button></div>
-  <details class="dd" id="ddConnect">
-    <summary>Connect TradingView</summary>
-    <div class="body" id="connectBody">
+  <div class="dhead"><b id="dTitle">Menu</b><div><button class="sm" id="backMenu" hidden>Back</button> <button class="sm" id="closeMenu">Close</button></div></div>
+  <div id="menuList">
+    <button class="mitem" data-panel="pConnect">Connect TradingView<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pPaper">Paper trades<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pNotify">Notifications<span>&rsaquo;</span></button>
+  </div>
+  <section class="panel" id="pConnect" data-title="Connect TradingView" hidden>
     <div class="small mut">TradingView has no login API, so it connects through alerts. In TradingView, create an alert on any chart or indicator, turn on <b>Webhook URL</b>, and paste this URL:</div>
     <code id="hookUrl" style="margin-top:8px"></code>
     <div class="small mut" style="margin-top:8px">Alert message (replace the secret with your WEBHOOK_SECRET). "auto" lets ScreenTrader pick long or short from the direction price was moving when the alert fired. Use "long" or "short" to force it, or add "mode":"fade" to flip auto for reversal levels:</div>
@@ -90,12 +95,18 @@
     <div id="feedList" class="small mut" style="margin-top:8px">No charts feeding yet.</div>
     <h2 style="margin-top:14px">Recent alerts</h2>
     <div id="alerts" class="small mut">None yet.</div>
-    </div>
-  </details>
-  <details class="dd" id="ddPaper">
-    <summary>Paper trades</summary>
-    <div class="body"><div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div></div>
-  </details>
+    
+  </section>
+  <section class="panel" id="pPaper" data-title="Paper trades" hidden>
+    <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
+  </section>
+  <section class="panel" id="pNotify" data-title="Notifications" hidden>
+    <div class="small mut">ScreenTrader can message you on Telegram after each candle close when a signal prints, or when a setup with a proven backtest edge appears.</div>
+    <div class="small" id="tgStatus" style="margin:10px 0"></div>
+    <div class="actions"><button class="sm" id="tgTest">Send test message</button><button class="sm" id="tgChat">Find my chat ID</button></div>
+    <div class="small mut" id="tgOut" style="margin-top:10px"></div>
+    <div class="small mut" style="margin-top:12px">Setup: message your bot once in Telegram, tap Find my chat ID, then add two variables on the server: TELEGRAM_BOT_TOKEN (from BotFather) and TELEGRAM_CHAT_ID. Keep the token private. Optional: NOTIFY_MIN_EV (default 0.05) sets how strong the backtest edge must be for waiting setups; confirmed signals always send.</div>
+  </section>
 </aside>
 <main>
   <div id="banner"></div>
@@ -386,7 +397,26 @@ async function checkFollow() {
   rescheduleAuto = () => setAuto($('auto').checked);
   $('auto').onchange = (e) => { store.set('auto2', e.target.checked); setAuto(e.target.checked); };
   setAuto($('auto').checked);
-  const menu = (open) => { $('drawer').classList.toggle('open', open); $('backdrop').classList.toggle('open', open); $('drawer').setAttribute('aria-hidden', String(!open)); document.body.style.overflow = open ? 'hidden' : ''; if (open) { loadAlerts(); loadFeed(); loadPaper(); } };
+  const showPanel = (id) => {
+    document.querySelectorAll('#drawer .panel').forEach((p) => { p.hidden = p.id !== id; });
+    $('menuList').hidden = !!id; $('backMenu').hidden = !id;
+    $('dTitle').textContent = id ? $(id).dataset.title : 'Menu';
+    $('drawer').scrollTo(0, 0);
+    if (id === 'pConnect') { loadAlerts(); loadFeed(); }
+    if (id === 'pPaper') loadPaper();
+    if (id === 'pNotify') $('tgStatus').textContent = cfg.telegram ? 'Telegram is on. Alerts will send to your bot chat.' : 'Telegram is not set up yet.';
+  };
+  const menu = (open) => { if (open) showPanel(null); $('drawer').classList.toggle('open', open); $('backdrop').classList.toggle('open', open); $('drawer').setAttribute('aria-hidden', String(!open)); document.body.style.overflow = open ? 'hidden' : ''; };
+  document.querySelectorAll('.mitem').forEach((b) => { b.onclick = () => showPanel(b.dataset.panel); });
+  $('backMenu').onclick = () => showPanel(null);
+  const tgCall = async (btn, path, opts, fmtOk) => {
+    $('tgOut').textContent = 'Working...'; btn.disabled = true;
+    try { const r = await api(path, opts); $('tgOut').textContent = fmtOk(r); }
+    catch (e) { $('tgOut').textContent = e.message; }
+    btn.disabled = false;
+  };
+  $('tgTest').onclick = (e) => tgCall(e.target, '/api/telegram/test', { method: 'POST' }, () => 'Sent. Check Telegram.');
+  $('tgChat').onclick = (e) => tgCall(e.target, '/api/telegram/chat', undefined, (r) => r.chats.length ? 'Chat ID: ' + r.chats.map((c) => `${c.id} (${c.name})`).join(', ') : 'No messages found. Send your bot a message in Telegram first, then try again.');
   $('menuBtn').onclick = () => menu(true); $('closeMenu').onclick = () => menu(false); $('backdrop').onclick = () => menu(false);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false); });
   if ($('follow').checked) checkFollow(); else $('followInfo').textContent = 'Off. Switches to the market and timeframe of the last TradingView alert or Feed candle when on.';
