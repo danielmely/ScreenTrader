@@ -24,6 +24,8 @@ export const SETUP_LABELS = {
   hs: 'Head and shoulders',
   double: 'Double top / bottom',
   triangle: 'Triangle breakout',
+  fib: 'Fibonacci retracement pullback',
+  volume: 'Volume surge breakout',
 };
 
 // Moving averages used for trend alignment and pullbacks.
@@ -112,6 +114,8 @@ export function detect(ctx, i) {
       if (dir === 'long' ? bar.c > ind[k][i] : bar.c < ind[k][i]) aligned++;
     }
     if (total >= 5 && aligned / total >= 0.75) { tp.pts += 5; tp.reasons.push(`Price ${dir === 'long' ? 'above' : 'below'} ${aligned} of ${total} moving averages`); }
+    const vr = ind.volRatio[i];
+    if (Number.isFinite(vr) && vr >= 1.5 && type !== 'volume') { tp.pts += vr >= 2.5 ? 8 : 5; tp.reasons.push(`Volume ${vr.toFixed(1)}x the 20-bar average`); }
     const confluence = Math.min(100, Math.round(conf + tp.pts));
     out.push({
       type, label: SETUP_LABELS[type], dir, barIndex: i, barTime: bar.t,
@@ -277,6 +281,42 @@ export function detect(ctx, i) {
       const m = c[i - 2];
       if (m && prev.h < m.h && prev.l > m.l && (isLong ? bar.c > m.h && loc >= 0.7 : bar.c < m.l && loc <= 0.3)) {
         push('inside', dir, buildPlan(dir, bar, levels, a, isLong ? m.l - 0.25 * a : m.h + 0.25 * a), 15, ['Inside bar broke out of the mother bar']);
+      }
+    }
+
+    // O) Fibonacci retracement pullback: price retraces 38.2 / 50 / 61.8% of the latest swing leg and turns back with it
+    {
+      const zz = zigzag(pivots, i, 120);
+      const m = zz.length;
+      if (m >= 2) {
+        const end = zz[m - 1], start = zz[m - 2];
+        if (end.kind === (isLong ? 'H' : 'L') && start.kind === (isLong ? 'L' : 'H') && i - end.i <= 30) {
+          const leg = sgn * (end.price - start.price);
+          if (leg >= 2.5 * a && withTrendBar && strongClose) {
+            const hit = [[0.382, '38.2%'], [0.5, '50%'], [0.618, '61.8%']].map(([r, name]) => ({ r, name, lvl: end.price - sgn * r * leg }))
+              .filter((f) => (isLong ? bar.l <= f.lvl + 0.2 * a && bar.l >= f.lvl - 0.6 * a && bar.c > f.lvl : bar.h >= f.lvl - 0.2 * a && bar.h <= f.lvl + 0.6 * a && bar.c < f.lvl)
+                && (isLong ? bar.l > start.price : bar.h < start.price))
+              .sort((x, y) => Math.abs(bar.c - x.lvl) - Math.abs(bar.c - y.lvl))[0];
+            if (hit) {
+              const reasons = [`Pulled back to the ${hit.name} Fibonacci level (${fmt(hit.lvl)}) of the ${fmt(start.price)} to ${fmt(end.price)} leg`];
+              let conf = 20 + (hit.r === 0.618 ? 6 : hit.r === 0.5 ? 3 : 0);
+              if (pat) { conf += pat.weight; reasons.push(pat.name); }
+              push('fib', dir, buildPlan(dir, bar, levels, a, undefined, end.price), conf, reasons);
+            }
+          }
+        }
+      }
+    }
+
+    // P) Volume surge breakout: heavy volume, wide candle, close beyond the last 10 bars' extreme
+    {
+      const vr = ind.volRatio[i];
+      if (Number.isFinite(vr) && vr >= 2 && range >= 1.0 * a && strongClose && withTrendBar) {
+        let ext = isLong ? -Infinity : Infinity;
+        for (let j = i - 10; j < i; j++) ext = isLong ? Math.max(ext, c[j].h) : Math.min(ext, c[j].l);
+        if (isLong ? bar.c > ext : bar.c < ext) {
+          push('volume', dir, buildPlan(dir, bar, levels, a), 22 + (vr >= 3 ? 6 : 0), [`Volume ${vr.toFixed(1)}x the 20-bar average on a wide candle`, `Closed beyond the 10-bar ${isLong ? 'high' : 'low'}`]);
+        }
       }
     }
 

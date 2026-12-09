@@ -191,4 +191,24 @@ ok('lag classification');
   ok('follow TradingView chart');
 }
 
+// 7) Volume: ratio uses only earlier bars, and a surge setup is found when heavy volume lines up with a wide breakout candle
+{
+  const { computeIndicators, findPivots } = await import('../src/indicators.js');
+  const { detect, makeCtx } = await import('../src/setups.js');
+  const base = await getCandles('ES=F', '15m');
+  const c = base.map((b, k) => ({ ...b, v: 1000 }));
+  const ind0 = computeIndicators(c);
+  for (let k = 60; k < c.length; k++) { const a = ind0.atr[k]; if (c[k].h - c[k].l >= a) c[k].v = 4000; }
+  const ind = computeIndicators(c);
+  assert.ok(Number.isFinite(ind.volRatio[100]));
+  // changing a FUTURE bar's volume must not change the ratio at an earlier bar
+  const c2 = c.map((b) => ({ ...b })); c2[150].v = 99999;
+  assert.equal(computeIndicators(c2).volRatio[120], ind.volRatio[120]);
+  const ctx = makeCtx(c, ind, findPivots(c));
+  let found = 0;
+  for (let k = 60; k < c.length; k++) found += detect(ctx, k).filter((x) => x.type === 'volume').length;
+  assert.ok(found > 0, 'no volume surge setups found');
+  ok(`volume ratio no look-ahead, ${found} surge setups`);
+}
+
 console.log(`\n${pass} checks passed`);

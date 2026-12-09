@@ -187,6 +187,18 @@ export function vwap(candles) {
   return out;
 }
 
+// Volume relative to the average of the PREVIOUS n bars. NaN when the market reports no volume.
+export function volumeRatio(candles, n = 20) {
+  const out = new Array(candles.length).fill(NaN);
+  for (let i = n; i < candles.length; i++) {
+    let sum = 0;
+    for (let j = i - n; j < i; j++) sum += candles[j].v || 0;
+    const avg = sum / n;
+    if (avg > 0 && candles[i].v > 0) out[i] = candles[i].v / avg;
+  }
+  return out;
+}
+
 export function computeIndicators(candles) {
   const closes = candles.map((b) => b.c);
   const bb = bollinger(closes, 20, 2);
@@ -213,5 +225,6 @@ export function computeIndicators(candles) {
     st: supertrend(candles, at, 3),
     don: donchian(candles, 20),
     vwap: vwap(candles),
+    volRatio: volumeRatio(candles, 20),
   };
 }
