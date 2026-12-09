@@ -7,6 +7,7 @@ import { providerName } from './src/providers.js';
 import { scan } from './src/scanner.js';
 import { addAlert, listAlerts } from './src/tv.js';
 import { addBar, feedStatus } from './src/feed.js';
+import { getFollow } from './src/follow.js';
 import { take, resolveAll, remove } from './src/paper.js';
 import { sendTelegram, telegramEnabled, formatSetup } from './src/telegram.js';
 
@@ -72,6 +73,7 @@ app.post('/webhook/tradingview', (req, res) => {
 });
 
 app.get('/api/alerts', (_req, res) => res.json(listAlerts()));
+app.get('/api/follow', (_req, res) => res.json(getFollow()));
 app.get('/api/feed', (_req, res) => res.json(feedStatus()));
 
 app.get('/api/paper', async (_req, res) => {

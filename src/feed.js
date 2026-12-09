@@ -3,6 +3,7 @@
 // (ADX / DI) is used as extra confluence.
 import { normalizeTvSymbol, normalizeTvInterval, TIMEFRAMES } from './markets.js';
 import { load, save } from './store.js';
+import { setFollow } from './follow.js';
 
 const KEEP = 600;
 const feed = load('tv-feed.json', {}); // "SYMBOL|tf" -> { bars: [...], snap: {...}, at }
@@ -25,6 +26,7 @@ export function addBar(body) {
   f.snap = { barT: bar.t, adx: num(body.adx), diPlus: num(body.diPlus), diMinus: num(body.diMinus), rsi: num(body.rsi), atr: num(body.atr), ema20: num(body.ema20), ema50: num(body.ema50) };
   f.at = Date.now();
   dirty = true;
+  setFollow({ symbol, tf, source: 'feed' });
   return { ok: true, symbol, tf };
 }
 

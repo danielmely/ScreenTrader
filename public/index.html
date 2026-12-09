@@ -66,6 +66,8 @@
     <h2 style="margin-top:12px">Timeframes</h2>
     <div class="chips" id="tfs"></div>
     <button class="main" id="scanBtn">Scan now</button>
+    <div class="small" style="margin-top:10px"><label><input type="checkbox" id="follow" checked> Follow my TradingView chart</label>
+      <div class="mut" id="followInfo">Switches to the market and timeframe of the last TradingView alert or Feed candle.</div></div>
     <div class="row small mut" style="margin-top:8px">
       <label><input type="checkbox" id="auto"> Auto-scan every minute</label>
       <span id="scanInfo"></span>
@@ -303,6 +305,22 @@ $('copyPine').onclick = async () => {
   try { const t = await (await fetch('/ScreenTraderFeed.pine')).text(); await navigator.clipboard.writeText(t); $('copyMsg').textContent = 'Copied. Paste it in the Pine Editor.'; }
   catch { $('copyMsg').textContent = 'Could not copy, use View.'; }
 };
+let followAt = 0;
+async function checkFollow() {
+  if (!$('follow').checked) return;
+  try {
+    const f = await api('/api/follow');
+    if (!f || f.at === followAt) return;
+    if (Date.now() - f.at > 6 * 3600 * 1000 && !followAt) { $('followInfo').textContent = 'No TradingView alert or candle in the last 6 hours.'; return; }
+    followAt = f.at;
+    const m = cfg.markets.find((x) => x.symbol === f.symbol);
+    if (!m) return;
+    selMarkets = new Set([f.symbol]);
+    if (f.tf && cfg.timeframes.includes(f.tf)) selTfs = new Set([f.tf]);
+    $('followInfo').textContent = `Following ${m.name}${f.tf ? ' ' + f.tf : ''} (from TradingView ${f.source} at ${time(f.at)})${f.tf ? '' : ', timeframe not supported so keeping yours'}`;
+    renderPickers(); runScan(false);
+  } catch {}
+}
 (async function init() {
   cfg = await api('/api/config');
   selMarkets = new Set(store.get('markets', cfg.markets.filter((m) => ['ES=F', 'NQ=F', 'GC=F', 'EURUSD=X', 'GBPUSD=X'].includes(m.symbol)).map((m) => m.symbol)));
@@ -312,6 +330,9 @@ $('copyPine').onclick = async () => {
   if (!cfg.webhookReady) $('hookWarn').textContent = 'Webhook is off until you set WEBHOOK_SECRET on the server.';
   renderPickers(); loadPaper(); loadAlerts(); loadFeed();
   $('scanBtn').onclick = () => runScan(true);
+  $('follow').checked = store.get('follow', true);
+  $('follow').onchange = (e) => { store.set('follow', e.target.checked); followAt = 0; if (e.target.checked) checkFollow(); else $('followInfo').textContent = 'Off. Switches to the market and timeframe of the last TradingView alert or Feed candle when on.'; };
+  checkFollow(); setInterval(checkFollow, 10000);
   $('auto').onchange = (e) => { clearInterval(autoTimer); if (e.target.checked) autoTimer = setInterval(() => runScan(false), 60000); };
 })();
 </script>

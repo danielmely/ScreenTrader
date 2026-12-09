@@ -70,13 +70,15 @@ assert.equal(normalizeTvSymbol('AAPL'), null);
 assert.equal(normalizeTvInterval('60'), '1h');
 assert.equal(normalizeTvInterval('240'), '4h');
 assert.equal(normalizeTvInterval('15'), '15m');
+assert.equal(normalizeTvInterval('1'), '1m');
+assert.equal(normalizeTvInterval('3'), null);
 ok('TradingView mapping');
 
 // 5) Full scan over every market and timeframe
 {
   const r = await scan([], []);
   assert.equal(r.errors.length, 0, JSON.stringify(r.errors));
-  assert.equal(r.jobs, MARKETS.length * 5);
+  assert.equal(r.jobs, MARKETS.length * 5); // default scan skips 1m
   for (const s of r.setups) {
     const sign = s.dir === 'long' ? 1 : -1;
     assert.ok((s.entry - s.stop) * sign > 0, 'stop on wrong side');
@@ -133,6 +135,21 @@ ok('TradingView mapping');
   assert.equal(addBar({ symbol: 'AAPL', tf: '15', t: 1, o: 1, h: 1, l: 1, c: 1 }).ok, false);
   assert.equal(addBar({ symbol: 'COMEX:GC1!', tf: '15', t: newT, o: 1, h: 0, l: 5, c: 2 }).ok, false);
   ok('TradingView feed merge');
+}
+
+// 8) Follow the TradingView chart that last reported
+{
+  const { getFollow } = await import('../src/follow.js');
+  const { addAlert } = await import('../src/tv.js');
+  addAlert({ symbol: 'CME_MINI_DL:MNQ1!', tf: '1', side: 'short', price: 1 });
+  const f = getFollow();
+  assert.equal(f.symbol, 'NQ=F');
+  assert.equal(f.tf, '1m');
+  addAlert({ symbol: 'FX:EURUSD', tf: '60', side: 'long', price: 1 });
+  assert.deepEqual([getFollow().symbol, getFollow().tf], ['EURUSD=X', '1h']);
+  const r1 = await scan(['NQ=F'], ['1m']);
+  assert.equal(r1.errors.length, 0, JSON.stringify(r1.errors));
+  ok('follow TradingView chart + 1m scan');
 }
 
 console.log(`\n${pass} checks passed`);

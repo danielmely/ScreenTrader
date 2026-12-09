@@ -1,5 +1,5 @@
 // Scans markets x timeframes, finds setups on the latest closed candles, attaches backtest stats and ranks them.
-import { MARKETS, TIMEFRAMES, bySymbol } from './markets.js';
+import { MARKETS, TIMEFRAMES, DEFAULT_TFS, bySymbol } from './markets.js';
 import { getCandles } from './providers.js';
 import { computeIndicators, findPivots } from './indicators.js';
 import { makeCtx, detect, signalPrinted, signalText } from './setups.js';
@@ -94,7 +94,7 @@ export async function analyze(market, tfKey, { force = false } = {}) {
 
 export async function scan(symbols, tfKeys, opts = {}) {
   const markets = (symbols?.length ? symbols : MARKETS.map((m) => m.symbol)).map((s) => bySymbol.get(s)).filter(Boolean);
-  const tfs = (tfKeys?.length ? tfKeys : Object.keys(TIMEFRAMES)).filter((t) => TIMEFRAMES[t]);
+  const tfs = (tfKeys?.length ? tfKeys : DEFAULT_TFS).filter((t) => TIMEFRAMES[t]);
   const jobs = [];
   for (const m of markets) for (const t of tfs) jobs.push([m, t]);
   const errors = [];

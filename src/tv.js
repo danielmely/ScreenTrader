@@ -2,6 +2,7 @@
 // when it agrees with a scanner setup on the same market and direction.
 import { normalizeTvSymbol, normalizeTvInterval } from './markets.js';
 import { load, save } from './store.js';
+import { setFollow } from './follow.js';
 
 const MAX_ALERTS = 200;
 let alerts = load('tv-alerts.json', []);
@@ -23,6 +24,7 @@ export function addAlert(body) {
     price: Number.isFinite(Number(body.price)) ? Number(body.price) : null,
     note: String(body.note ?? body.message ?? '').slice(0, 200),
   };
+  setFollow({ symbol: alert.symbol, tf: alert.tf, source: 'alert' });
   alerts.unshift(alert);
   alerts = alerts.slice(0, MAX_ALERTS);
   save('tv-alerts.json', alerts);
