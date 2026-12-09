@@ -1,0 +1,89 @@
+// Paper trading bot: follows the same rules as the live auto-trader and takes every confirmed signal that passes them,
+// then resolves each trade against real candles to show what the profit and loss would look like. No real orders are ever sent.
+import { getCandles } from './providers.js';
+import { CONTRACTS } from './broker.js';
+import { brokerConfig } from './autotrade.js';
+import { load, save } from './store.js';
+
+const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, trades: [] });
+const persist = () => save('paperbot.json', st);
+const MAX_HOURS = 12; // a trade still open after this long is closed at the latest price
+const today = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
+export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks }; }
+export function setPaperBotConfig(b) {
+  if ('enabled' in b) st.enabled = !!b.enabled;
+  const c = Number(b.commission); if (Number.isFinite(c) && c >= 0 && c <= 50) st.commission = c;
+  const k = Number(b.slipTicks); if (Number.isFinite(k) && k >= 0 && k <= 20) st.slipTicks = Math.round(k);
+  persist();
+}
+export function resetPaperBot() { st.trades = []; persist(); }
+
+const money = (t, exit) => { const spec = CONTRACTS[t.symbol]; return ((t.dir === 'long' ? exit - t.fill : t.fill - exit) * spec.pointValue * t.qty) - st.commission * t.qty; };
+
+export async function resolvePaperBot() {
+  let changed = false;
+  for (const t of st.trades) {
+    if (t.status !== 'open') continue;
+    let c; try { c = await getCandles(t.symbol, t.tf); } catch { continue; }
+    const bars = c.filter((b) => b.t >= t.openedAt);
+    let done = false;
+    for (const b of bars) {
+      const hitStop = t.dir === 'long' ? b.l <= t.stop : b.h >= t.stop;
+      const hitTgt = t.dir === 'long' ? b.h >= t.target : b.l <= t.target;
+      if (hitStop || hitTgt) { // both in one candle: assume the stop came first (the pessimistic reading)
+        t.status = hitStop ? 'loss' : 'win'; t.exit = hitStop ? t.stop : t.target; t.closedAt = (b.t) * 1000; done = true; break;
+      }
+    }
+    if (!done && bars.length && Date.now() - t.openedAt * 1000 > MAX_HOURS * 3600000) { t.status = 'timeout'; t.exit = bars[bars.length - 1].c; t.closedAt = Date.now(); done = true; }
+    if (done) { t.pnl = Math.round(money(t, t.exit) * 100) / 100; t.r = Math.round(((t.dir === 'long' ? t.exit - t.fill : t.fill - t.exit) / Math.abs(t.fill - t.stop)) * 100) / 100; changed = true; }
+  }
+  if (changed) persist();
+}
+
+// Called after every background scan with the setups that passed the minimum reward:risk filter.
+export async function paperBotTick(setups, riskUsd, now = Date.now()) {
+  await resolvePaperBot();
+  if (!st.enabled) return;
+  const cfg = brokerConfig();
+  for (const s of setups) {
+    if (s.status !== 'CONFIRMED' || st.trades.some((t) => t.id === s.id)) continue;
+    const age = now - s.signal.closesAt;
+    if (age < -5000 || age > 120000) continue;       // same freshness rule as the live bot
+    const spec = CONTRACTS[s.symbol]; if (!spec) continue;
+    const day = today(now);
+    const todays = st.trades.filter((t) => today(t.takenAt) === day);
+    const log = (why) => { st.trades.unshift({ id: s.id, symbol: s.symbol, name: s.name, tf: s.tf, dir: s.dir, label: s.label, status: 'skipped', why, takenAt: now, pnl: 0 }); st.trades = st.trades.slice(0, 500); persist(); };
+    const taken = todays.filter((t) => t.status !== 'skipped');
+    if (taken.length >= cfg.maxTrades) { log(`max ${cfg.maxTrades} trades per day`); continue; }
+    const lossToday = taken.filter((t) => t.status !== 'open').reduce((a, t) => a + Math.min(0, t.pnl || 0), 0);
+    if (-lossToday >= cfg.maxDailyLoss) { log(`daily loss limit $${cfg.maxDailyLoss} reached`); continue; }
+    if (st.trades.some((t) => t.status === 'open')) { log('a paper position is already open'); continue; }
+    const slip = st.slipTicks * spec.tick;
+    const fill = s.dir === 'long' ? s.entry + slip : s.entry - slip;
+    const riskPts = Math.abs(fill - s.stop), rewardPts = Math.abs(s.target - fill);
+    const beyond = s.dir === 'long' ? !(s.stop < fill && fill < s.target) : !(s.target < fill && fill < s.stop);
+    const qty = Math.min(cfg.maxContracts, Math.floor(riskUsd / (riskPts * spec.pointValue)));
+    if (beyond || !(riskPts > 0)) { log('price already past the stop or target'); continue; }
+    if (qty < 1) { log(`one contract would risk more than $${riskUsd}`); continue; }
+    st.trades.unshift({ id: s.id, symbol: s.symbol, name: s.name, tf: s.tf, dir: s.dir, label: s.label, qty, fill, stop: s.stop, target: s.target, rr: rewardPts / riskPts, openedAt: Math.ceil(s.signal.closesAt / 1000), takenAt: now, status: 'open', pnl: null, r: null });
+    st.trades = st.trades.slice(0, 500);
+    persist();
+  }
+}
+
+export function paperBotStats() {
+  const closed = st.trades.filter((t) => ['win', 'loss', 'timeout'].includes(t.status));
+  const net = closed.reduce((a, t) => a + t.pnl, 0);
+  const wins = closed.filter((t) => t.pnl > 0).length;
+  const day = today(); const dayNet = closed.filter((t) => today(t.closedAt) === day).reduce((a, t) => a + t.pnl, 0);
+  let peak = 0, eq = 0, dd = 0; for (const t of [...closed].sort((a, b) => a.closedAt - b.closedAt)) { eq += t.pnl; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq); }
+  const gp = closed.filter((t) => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -closed.filter((t) => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
+  return {
+    config: paperBotConfig(), closed: closed.length, open: st.trades.filter((t) => t.status === 'open').length, wins, winRate: closed.length ? wins / closed.length : null,
+    net: Math.round(net * 100) / 100, today: Math.round(dayNet * 100) / 100, maxDrawdown: Math.round(dd * 100) / 100,
+    avgR: closed.length ? Math.round(closed.reduce((a, t) => a + (t.r || 0), 0) / closed.length * 100) / 100 : null,
+    profitFactor: gl > 0 ? Math.round(gp / gl * 100) / 100 : null,
+    trades: st.trades.slice(0, 40),
+  };
+}

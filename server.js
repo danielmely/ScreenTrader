@@ -14,6 +14,7 @@ import { take, resolveAll, remove } from './src/paper.js';
 import { load, save } from './src/store.js';
 import { brokerConfigured } from './src/broker.js';
 import { status as brokerStatus, brokerConfig, setBrokerConfig, setArmed, testConnection, flattenNow, maybeTrade, runnerPoll, runnerReport, route } from './src/autotrade.js';
+import { paperBotTick, paperBotStats, setPaperBotConfig, resetPaperBot, resolvePaperBot } from './src/paperbot.js';
 import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -142,6 +143,7 @@ async function backgroundScan() {
     lastScan = r0;
     const r = applyRR(r0);
     await maybeTrade(r.setups, settings.risk);
+    await paperBotTick(r.setups, settings.risk);
     const minEv = Number(process.env.NOTIFY_MIN_EV || 0.05);
     let sent = 0;
     for (const s of r.setups) {
@@ -176,6 +178,10 @@ if (process.env.AUTO_SCAN !== '0' && (telegramEnabled() || brokerConfigured() ||
   setTimeout(backgroundScan, 5000);
   console.log('Background scan after each candle close, Telegram on');
 }
+
+app.get('/api/paperbot', async (_req, res) => { await resolvePaperBot(); res.json(paperBotStats()); });
+app.post('/api/paperbot/config', (req, res) => { setPaperBotConfig(req.body || {}); res.json(paperBotStats()); });
+app.post('/api/paperbot/reset', (_req, res) => { resetPaperBot(); res.json(paperBotStats()); });
 
 // ---- Broker (auto-trade). Every call needs the BROKER_PIN set on the server; without one the whole feature stays off. ----
 const pinOk = (req) => !!process.env.BROKER_PIN && safeEqual(req.get('x-pin') || '', process.env.BROKER_PIN);

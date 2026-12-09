@@ -90,6 +90,7 @@
     <button class="mitem" data-panel="pConnect">Connect TradingView<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pPaper">Paper trades<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pNotify">Notifications<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pBot">Paper bot<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pBroker">Auto-trade<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pSettings">Trade settings<span>&rsaquo;</span></button>
   </div>
@@ -140,6 +141,16 @@
     <div class="actions"><button class="sm" id="tgTest">Send test message</button><button class="sm" id="tgChat">Find my chat ID</button></div>
     <div class="small mut" id="tgOut" style="margin-top:10px"></div>
     <div class="small mut" style="margin-top:12px">Setup: message your bot once in Telegram, tap Find my chat ID, then add two variables on the server: TELEGRAM_BOT_TOKEN (from BotFather) and TELEGRAM_CHAT_ID. Keep the token private. Optional: NOTIFY_MIN_EV (default 0.05) sets how strong the backtest edge must be for waiting setups; confirmed signals always send.</div>
+  </section>
+  <section class="panel" id="pBot" data-title="Paper bot" hidden>
+    <div class="small mut">A simulated bot that follows the same rules as the auto-trader (confirmed signals only, fresh within 2 minutes, your risk per trade, max contracts, trades per day, daily loss, one position at a time) and takes every signal that passes. No real orders. Results use real candles; if a candle touches both stop and target the stop counts first.</div>
+    <div class="actions" style="margin-top:10px"><label class="small"><input type="checkbox" id="pbOn"> Bot on</label>
+      <label class="small mut">Fee $/contract <input id="pbFee" type="number" min="0" max="50" step="0.1" style="width:64px"></label>
+      <label class="small mut">Slippage ticks <input id="pbSlip" type="number" min="0" max="20" step="1" style="width:56px"></label><button class="sm" id="pbSave">Save</button></div>
+    <div id="pbStats" class="small" style="margin:12px 0"></div>
+    <div id="pbList" class="small"></div>
+    <div class="actions" style="margin-top:10px"><button class="sm" id="pbReset" style="color:#ff6b6b">Reset results</button></div>
+    <div class="small mut" style="margin-top:10px">Limits come from the Auto-trade panel (max contracts, trades per day, daily loss). Trades only appear when a fresh confirmed signal prints, which needs live candles from your TradingView Feed indicator; delayed free data is too old to qualify, exactly as for the live bot.</div>
   </section>
   <section class="panel" id="pBroker" data-title="Auto-trade" hidden>
     <div class="small mut">Connects to your AMP account through Tradovate. When armed, the bot enters only on a confirmed signal candle (closed within the last 2 minutes), places a stop and target, and sizes by your risk per trade. It always starts disarmed after a restart.</div>
@@ -509,6 +520,17 @@ async function checkFollow() {
   rescheduleAuto = () => setAuto($('auto').checked);
   $('auto').onchange = (e) => { store.set('auto2', e.target.checked); syncSettings(); setAuto(e.target.checked); };
   setAuto($('auto').checked);
+  // ---- Paper bot panel ----
+  const pbDraw = (r) => {
+    $('pbOn').checked = r.config.enabled; $('pbFee').value = r.config.commission; $('pbSlip').value = r.config.slipTicks;
+    const m = (v) => (v >= 0 ? '+' : '-') + '$' + Math.abs(v).toFixed(2);
+    $('pbStats').innerHTML = r.closed || r.open ? `Net <b class="${r.net >= 0 ? 'win' : 'loss'}">${m(r.net)}</b> · Today <b class="${r.today >= 0 ? 'win' : 'loss'}">${m(r.today)}</b><br><span class="mut">${r.closed} closed${r.open ? `, ${r.open} open` : ''} · win rate ${r.winRate == null ? 'n/a' : (r.winRate * 100).toFixed(0) + '%'} · avg ${r.avgR == null ? 'n/a' : r.avgR + 'R'} · profit factor ${r.profitFactor ?? 'n/a'} · max drawdown $${r.maxDrawdown.toFixed(2)}</span>` : 'No paper trades yet. They appear when a fresh confirmed signal prints.';
+    $('pbList').innerHTML = r.trades.map((x) => `<div class="list-item" style="cursor:default"><div><b>${esc(x.name)}</b> ${esc(x.tf)} <span class="badge ${x.dir}">${x.dir}</span><br><span class="mut">${esc(x.label)}${x.status === 'skipped' ? ' · skipped: ' + esc(x.why) : ` · ${x.qty}x at ${price(x.fill)}`}</span></div><div style="text-align:right"><b class="${x.status === 'win' ? 'win' : x.status === 'loss' ? 'loss' : ''}">${x.status === 'open' ? 'open' : x.status === 'skipped' ? '-' : m(x.pnl)}</b><br><span class="mut">${x.status === 'timeout' ? 'timed out' : ''}</span></div></div>`).join('');
+  };
+  const pbLoad = async () => { try { pbDraw(await api('/api/paperbot')); } catch {} };
+  $('pbSave').onclick = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: $('pbOn').checked, commission: $('pbFee').value, slipTicks: $('pbSlip').value }) })); } catch {} };
+  $('pbOn').onchange = () => $('pbSave').click();
+  $('pbReset').onclick = async () => { if (!confirm('Erase all paper bot results?')) return; try { pbDraw(await api('/api/paperbot/reset', { method: 'POST' })); } catch {} };
   // ---- Auto-trade panel ----
   let brPin = ''; try { brPin = localStorage.getItem('brpin') || ''; } catch {}
   const brCall = async (path, method = 'GET', body) => {
@@ -542,6 +564,7 @@ async function checkFollow() {
     if (id === 'pConnect') { loadAlerts(); loadFeed(); }
     if (id === 'pPaper') loadPaper();
     if (id === 'pBroker' && brPin) brRefresh();
+    if (id === 'pBot') pbLoad();
     if (id === 'pNotify') $('tgStatus').textContent = cfg.telegram ? 'Telegram is on. Alerts will send to your bot chat.' : 'Telegram is not set up yet.';
   };
   const menu = (open) => { if (open) showPanel(null); $('drawer').classList.toggle('open', open); $('backdrop').classList.toggle('open', open); $('drawer').setAttribute('aria-hidden', String(!open)); document.body.style.overflow = open ? 'hidden' : ''; };
