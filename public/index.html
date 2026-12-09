@@ -200,9 +200,10 @@ async function runScan(refresh) {
     $('status').textContent = 'updated';
     const bits = [];
     if (scanData.errors.length) bits.push(`${scanData.errors.length} chart(s) failed to load: ${scanData.errors[0].error}`);
-    if (scanData.delayed?.length) { const d = scanData.delayed[0]; bits.push(`${scanData.delayed.length} chart(s) skipped because the data is about ${d.lagMin} min behind (${d.tf}). Free price data is delayed, so fast timeframes need the ScreenTrader Feed indicator on your TradingView chart for live candles.`); }
+    if (scanData.delayed?.length) { const d = scanData.delayed[0]; bits.push(`${scanData.delayed.length} chart(s) skipped: free data is ~${d.lagMin} min behind (${d.tf}). A ScreenTrader Feed alert on that timeframe gives live candles.`); }
     if (scanData.stale) bits.push(`${scanData.stale} chart(s) skipped because the market looks closed`);
     $('errors').textContent = bits.join(' · ');
+    $('errors').style.color = scanData.errors.length ? '' : 'var(--mut)';
     renderBest(); renderOthers();
   } catch (e) { $('errors').textContent = e.message; $('status').textContent = 'error'; }
   $('scanBtn').disabled = false;
