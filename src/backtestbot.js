@@ -1,0 +1,86 @@
+// Replays recent history through the same rules as the live bot and reports the simulated profit and loss.
+// Rules applied: confirmed signal candle (the candle after the setup closes beyond it), minimum reward:risk, risk-based size capped by
+// max contracts, one position at a time, max trades per day, daily loss limit, fees and slippage.
+// Not applied: the "hide setups whose own history says the signal candle hurts" filter, because that statistic is computed on the same data
+// and would leak the future into the replay. So the live app may show fewer setups than this replay takes.
+import { MARKETS, TIMEFRAMES, bySymbol } from './markets.js';
+import { getCandles } from './providers.js';
+import { computeIndicators, findPivots } from './indicators.js';
+import { makeCtx, detect, signalPrinted } from './setups.js';
+import { CONTRACTS } from './broker.js';
+
+const MAX_HOURS = 12;
+const et = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
+export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1 }) {
+  days = Math.min(90, Math.max(1, Math.round(days)));
+  const since = Date.now() / 1000 - days * 86400;
+  const syms = (markets?.length ? markets : MARKETS.map((m) => m.symbol)).filter((s) => bySymbol.get(s) && CONTRACTS[s]);
+  const tfKeys = (tfs?.length ? tfs : Object.keys(TIMEFRAMES)).filter((t) => TIMEFRAMES[t]);
+  const events = []; const coverage = [];
+  for (const sym of syms) for (const tf of tfKeys) {
+    let c; try { c = await getCandles(sym, tf); } catch (e) { coverage.push({ symbol: sym, tf, error: e.message }); continue; }
+    const sec = TIMEFRAMES[tf].sec;
+    const ctx = makeCtx(c, computeIndicators(c), findPivots(c));
+    coverage.push({ symbol: sym, tf, from: c[0].t * 1000, to: c[c.length - 1].t * 1000, bars: c.length });
+    for (let i = 61; i < c.length; i++) {
+      if (c[i].t < since) continue;
+      for (const s of detect(ctx, i - 1)) {
+        if (!signalPrinted(s, c[i])) continue;
+        const entry = c[i].c, sign = s.dir === 'long' ? 1 : -1;
+        const risk = (entry - s.stop) * sign, reward = (s.target - entry) * sign;
+        if (!(risk > 0) || reward / risk < Math.max(1, minRR)) continue;
+        events.push({ t: c[i].t + sec, symbol: sym, tf, dir: s.dir, label: s.label, type: s.type, entry, stop: s.stop, target: s.target, conf: s.confluence, c, i, sec });
+      }
+    }
+  }
+  events.sort((a, b) => a.t - b.t || b.conf - a.conf);
+
+  const trades = []; const skipped = {};
+  const skip = (why) => { skipped[why] = (skipped[why] || 0) + 1; };
+  let openUntil = 0;
+  const perDay = new Map();
+  for (const e of events) {
+    if (e.t < openUntil) { skip('another position was open'); continue; }
+    const spec = CONTRACTS[e.symbol]; const day = et(e.t * 1000);
+    const d = perDay.get(day) || { n: 0, loss: 0 }; perDay.set(day, d);
+    if (d.n >= cfg.maxTrades) { skip('max trades per day'); continue; }
+    if (-d.loss >= cfg.maxDailyLoss) { skip('daily loss limit'); continue; }
+    const slip = slipTicks * spec.tick, long = e.dir === 'long';
+    const fill = long ? e.entry + slip : e.entry - slip;
+    const riskPts = Math.abs(fill - e.stop);
+    if (long ? !(e.stop < fill && fill < e.target) : !(e.target < fill && fill < e.stop)) { skip('price already past stop or target'); continue; }
+    const qty = Math.min(cfg.maxContracts, Math.floor(riskUsd / (riskPts * spec.pointValue)));
+    if (qty < 1) { skip('one contract risks more than your risk per trade'); continue; }
+    let exit = null, status = null, closedAt = null;
+    for (let j = e.i + 1; j < e.c.length; j++) {
+      const b = e.c[j];
+      const hitStop = long ? b.l <= e.stop : b.h >= e.stop, hitTgt = long ? b.h >= e.target : b.l <= e.target;
+      if (hitStop || hitTgt) { status = hitStop ? 'loss' : 'win'; exit = hitStop ? e.stop : e.target; closedAt = b.t + e.sec; break; }
+      if (b.t + e.sec - e.t > MAX_HOURS * 3600) { status = 'timeout'; exit = b.c; closedAt = b.t + e.sec; break; }
+    }
+    if (exit == null) { skip('still open at the end of the data'); continue; }
+    const pnl = Math.round(((long ? exit - fill : fill - exit) * spec.pointValue * qty - fee * qty) * 100) / 100;
+    const r = Math.round(((long ? exit - fill : fill - exit) / riskPts) * 100) / 100;
+    d.n++; if (pnl < 0) d.loss += pnl;
+    openUntil = closedAt;
+    trades.push({ t: e.t * 1000, closedAt: closedAt * 1000, symbol: e.symbol, name: bySymbol.get(e.symbol).name, tf: e.tf, dir: e.dir, label: e.label, type: e.type, qty, fill, stop: e.stop, target: e.target, exit, status, pnl, r });
+  }
+
+  const net = trades.reduce((a, t) => a + t.pnl, 0);
+  const wins = trades.filter((t) => t.pnl > 0).length;
+  const gp = trades.filter((t) => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -trades.filter((t) => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
+  let eq = 0, peak = 0, dd = 0; const curve = [];
+  for (const t of trades) { eq += t.pnl; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq); curve.push(Math.round(eq * 100) / 100); }
+  const group = (key) => { const m = {}; for (const t of trades) { const g = (m[t[key]] ||= { n: 0, net: 0, wins: 0 }); g.n++; g.net += t.pnl; if (t.pnl > 0) g.wins++; } return Object.entries(m).map(([k, g]) => ({ key: k, n: g.n, net: Math.round(g.net * 100) / 100, winRate: g.wins / g.n })).sort((a, b) => b.net - a.net); };
+  const dayNet = new Map(); for (const t of trades) { const k = et(t.closedAt); dayNet.set(k, (dayNet.get(k) || 0) + t.pnl); }
+  return {
+    days, signals: events.length, trades: trades.length, wins, winRate: trades.length ? wins / trades.length : null,
+    net: Math.round(net * 100) / 100, maxDrawdown: Math.round(dd * 100) / 100, profitFactor: gl > 0 ? Math.round(gp / gl * 100) / 100 : null,
+    avgR: trades.length ? Math.round(trades.reduce((a, t) => a + t.r, 0) / trades.length * 100) / 100 : null,
+    bestDay: dayNet.size ? Math.round(Math.max(...dayNet.values()) * 100) / 100 : null, worstDay: dayNet.size ? Math.round(Math.min(...dayNet.values()) * 100) / 100 : null,
+    byMarket: group('name'), byTimeframe: group('tf'), bySetup: group('label').slice(0, 12), curve, skipped,
+    recent: trades.slice(-40).reverse(), coverage,
+    assumptions: { riskUsd, minRR, fee, slipTicks, maxContracts: cfg.maxContracts, maxTradesPerDay: cfg.maxTrades, maxDailyLoss: cfg.maxDailyLoss },
+  };
+}

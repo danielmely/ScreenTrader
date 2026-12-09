@@ -14,6 +14,7 @@ import { take, resolveAll, remove } from './src/paper.js';
 import { load, save } from './src/store.js';
 import { brokerConfigured } from './src/broker.js';
 import { status as brokerStatus, brokerConfig, setBrokerConfig, setArmed, testConnection, flattenNow, maybeTrade, runnerPoll, runnerReport, route } from './src/autotrade.js';
+import { runBacktest } from './src/backtestbot.js';
 import { paperBotTick, paperBotStats, setPaperBotConfig, resetPaperBot, resolvePaperBot } from './src/paperbot.js';
 import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
 
@@ -53,7 +54,8 @@ app.get('/api/config', (_req, res) => {
 // Saved trade settings. The app re-sends its saved copy on load when the server has none (a redeploy can wipe the file).
 // markets / tfs limit the background scan that feeds Telegram, so alerts follow what you picked in the app.
 const stored = load('settings.json', null);
-const settings = { minRR: 1.5, markets: null, tfs: null, risk: 100, follow: true, auto: true, ...(stored || {}) };
+const settings = { minRR: 1.5, markets: null, tfs: null, risk: 100, follow: true, auto: true, fee: 1, slipTicks: 1, ...(stored || {}) };
+setPaperBotConfig({ commission: settings.fee, slipTicks: settings.slipTicks });
 setMinRR(settings.minRR);
 const knownSyms = new Set(MARKETS.map((m) => m.symbol)), knownTfs = new Set(Object.keys(TIMEFRAMES));
 const applyRR = (r) => {
@@ -72,6 +74,9 @@ app.post('/api/settings', (req, res) => {
   if (Array.isArray(b.markets)) settings.markets = b.markets.filter((x) => knownSyms.has(x));
   if (Array.isArray(b.tfs)) settings.tfs = b.tfs.filter((x) => knownTfs.has(x));
   if ('risk' in b && Number(b.risk) > 0) settings.risk = Math.min(1e7, Number(b.risk));
+  if ('fee' in b && Number.isFinite(Number(b.fee)) && Number(b.fee) >= 0 && Number(b.fee) <= 50) settings.fee = Number(b.fee);
+  if ('slipTicks' in b && Number.isFinite(Number(b.slipTicks)) && Number(b.slipTicks) >= 0 && Number(b.slipTicks) <= 20) settings.slipTicks = Math.round(Number(b.slipTicks));
+  setPaperBotConfig({ commission: settings.fee, slipTicks: settings.slipTicks });
   if ('follow' in b) settings.follow = !!b.follow;
   if ('auto' in b) settings.auto = !!b.auto;
   settings.__touched = true;
@@ -179,6 +184,16 @@ if (process.env.AUTO_SCAN !== '0' && (telegramEnabled() || brokerConfigured() ||
   console.log('Background scan after each candle close, Telegram on');
 }
 
+let btBusy = false;
+app.post('/api/backtest', async (req, res) => {
+  if (btBusy) return res.status(429).json({ error: 'A backtest is already running.' });
+  btBusy = true;
+  try {
+    const b = req.body || {};
+    res.json(await runBacktest({ markets: Array.isArray(b.markets) ? b.markets.filter((x) => knownSyms.has(x)) : settings.markets, tfs: Array.isArray(b.tfs) ? b.tfs.filter((x) => knownTfs.has(x)) : settings.tfs,
+      days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks }));
+  } catch (e) { res.status(500).json({ error: e.message }); } finally { btBusy = false; }
+});
 app.get('/api/paperbot', async (_req, res) => { await resolvePaperBot(); res.json(paperBotStats()); });
 app.post('/api/paperbot/config', (req, res) => { setPaperBotConfig(req.body || {}); res.json(paperBotStats()); });
 app.post('/api/paperbot/reset', (_req, res) => { resetPaperBot(); res.json(paperBotStats()); });
