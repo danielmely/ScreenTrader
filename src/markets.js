@@ -15,7 +15,6 @@ export const MARKETS = [
 // sec: candle length. yahoo: Yahoo interval. range: how much history to pull. resample: combine N source bars.
 // tv: TradingView widget interval.
 export const TIMEFRAMES = {
-  '1m': { sec: 60, yahoo: '1m', range: '5d', tv: '1' },
   '5m': { sec: 300, yahoo: '5m', range: '10d', tv: '5' },
   '15m': { sec: 900, yahoo: '15m', range: '30d', tv: '15' },
   '30m': { sec: 1800, yahoo: '30m', range: '55d', tv: '30' },
@@ -54,6 +53,6 @@ export function normalizeTvSymbol(raw) {
 export function normalizeTvInterval(raw) {
   if (!raw) return null;
   const s = String(raw).toLowerCase().trim();
-  const map = { '1': '1m', '1m': '1m', '5': '5m', '5m': '5m', '15': '15m', '15m': '15m', '30': '30m', '30m': '30m', '60': '1h', '1h': '1h', '240': '4h', '4h': '4h' };
+  const map = { '5': '5m', '5m': '5m', '15': '15m', '15m': '15m', '30': '30m', '30m': '30m', '60': '1h', '1h': '1h', '240': '4h', '4h': '4h' };
   return map[s] ?? null;
 }

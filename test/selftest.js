@@ -70,7 +70,7 @@ assert.equal(normalizeTvSymbol('AAPL'), null);
 assert.equal(normalizeTvInterval('60'), '1h');
 assert.equal(normalizeTvInterval('240'), '4h');
 assert.equal(normalizeTvInterval('15'), '15m');
-assert.equal(normalizeTvInterval('1'), '1m');
+assert.equal(normalizeTvInterval('1'), null);
 assert.equal(normalizeTvInterval('3'), null);
 ok('TradingView mapping');
 
@@ -168,10 +168,12 @@ ok('lag classification');
 {
   const { getFollow } = await import('../src/follow.js');
   const { addAlert } = await import('../src/tv.js');
-  await addAlert({ symbol: 'CME_MINI_DL:MNQ1!', tf: '1', side: 'short', price: 1 });
+  await addAlert({ symbol: 'CME_MINI_DL:MNQ1!', tf: '5', side: 'short', price: 1 });
   const f = getFollow();
   assert.equal(f.symbol, 'NQ=F');
-  assert.equal(f.tf, '1m');
+  assert.equal(f.tf, '5m');
+  await addAlert({ symbol: 'CME_MINI_DL:MNQ1!', tf: '1', side: 'short', price: 1 });
+  assert.equal(getFollow().tf, null); // 1m is not supported
   await addAlert({ symbol: 'FX:EURUSD', tf: '60', side: 'long', price: 1 });
   assert.deepEqual([getFollow().symbol, getFollow().tf], ['EURUSD=X', '1h']);
   // auto side: from price vs the alert candle's open; fade flips it; explicit side wins; fallback uses last candle
@@ -184,9 +186,9 @@ ok('lag classification');
   assert.equal((await A({ price: 1e9 })).side, 'long'); // no side, no open: compares to the last candle close
   assert.equal((await A({ price: 1 })).side, 'short');
   assert.equal((await A({ side: 'auto' })).side, null); // nothing to infer from
-  const r1 = await scan(['NQ=F'], ['1m']);
+  const r1 = await scan(['NQ=F'], ['5m']);
   assert.equal(r1.errors.length, 0, JSON.stringify(r1.errors));
-  ok('follow TradingView chart + 1m scan');
+  ok('follow TradingView chart');
 }
 
 console.log(`\n${pass} checks passed`);
