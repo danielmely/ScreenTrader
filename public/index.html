@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>ScreenTrader</title>
 <style>
@@ -22,6 +22,8 @@
   .grp { font-size:11px; color:var(--mut); margin:8px 0 4px; text-transform:uppercase; letter-spacing:.6px; }
   button.main { width:100%; background:var(--acc); color:#04141a; border:0; border-radius:12px; padding:13px; font-size:16px; font-weight:700; margin-top:6px; }
   button.main:disabled { opacity:.5; }
+  html, body { touch-action:pan-x pan-y; -webkit-text-size-adjust:100%; }
+  input, select, textarea { font-size:16px !important; }
   .hero { display:flex; flex-direction:column; justify-content:center; margin:10px 0; }
   .hero.tall { min-height:calc(100vh - 150px); min-height:calc(100dvh - 150px); padding-bottom:16vh; }
   .hero button.main { margin-top:0; }
@@ -143,6 +145,7 @@
 
   <section class="hero tall" id="hero">
     <button class="main" id="scanBtn">Scan now</button>
+    <div class="small mut" style="text-align:center;margin-top:12px">Not financial advice. Setups are pattern-based suggestions and past results do not guarantee future results. Paper trade first.</div>
     <div class="scanning" id="scanning">Scanning for best setup<span class="dots" id="dots">....</span></div>
     <div class="row small mut" style="margin-top:8px"><span></span><span id="scanInfo"></span></div>
     <div class="small mut" id="nextScan" style="margin-top:2px;text-align:center"></div>
@@ -163,10 +166,12 @@
     <div id="others"></div>
   </section>
 
-  <p class="small mut" style="text-align:center;padding:10px 20px">Not financial advice. Setups are pattern-based suggestions and past results do not guarantee future results. Paper trade first.</p>
 </main>
 
 <script>
+// No pinch or double-tap zoom anywhere in the app.
+['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (e) => e.preventDefault()));
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const store = {
@@ -272,8 +277,7 @@ function renderBest() {
   const card = $('bestCard');
   const s = scanData?.setups.find((x) => x.id === selId);
   if (!s) {
-    card.hidden = false;
-    card.innerHTML = `<h2>Best trade</h2><div class="mut">No setups right now across your selection. The scanner only shows a trade when a pattern, a level and a clear stop and target line up. Setups where the backtest shows the signal candle hurting results are hidden${scanData?.hidden ? ` (${scanData.hidden} hidden this scan)` : ''}${scanData?.hiddenRR ? ` · ${scanData.hiddenRR} below your minimum risk:reward` : ''}. Scan again after the next candle closes.</div>`;
+    card.hidden = true; card.innerHTML = '';
     $('chartCard').hidden = true; return;
   }
   const done = s.status === 'CONFIRMED';
