@@ -6,7 +6,7 @@ export let lastTelegramError = '';
 export async function sendTelegram(text) {
   if (!telegramEnabled()) return false;
   try {
-    const res = await fetch(`https://api.telegram.org/bot${String(process.env.TELEGRAM_BOT_TOKEN).trim()}/sendMessage`, {
+    const res = await fetch(`${process.env.TELEGRAM_API || "https://api.telegram.org"}/bot${String(process.env.TELEGRAM_BOT_TOKEN).trim()}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: String(process.env.TELEGRAM_CHAT_ID).trim(), text, disable_web_page_preview: true }),

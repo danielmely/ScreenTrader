@@ -10,6 +10,7 @@ import { addBar, feedStatus } from './src/feed.js';
 import { getFollow } from './src/follow.js';
 import { parseWebhookBody, redact } from './src/parse.js';
 import { take, resolveAll, remove } from './src/paper.js';
+import { load, save } from './src/store.js';
 import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -99,7 +100,7 @@ app.delete('/api/paper/:id', (req, res) => {
 // ---- Background scan + Telegram ----
 // Runs 20 seconds after every candle close (5m and up, so every 5 minutes on the clock), then again 70 seconds later in case a
 // feed candle or data arrived late. Sends a Telegram message for every confirmed signal and for waiting setups with a backtest edge.
-const notified = new Set();
+const notified = new Set(load('tg-sent.json', []));
 async function backgroundScan() {
   try {
     const r = await scan([], [], { force: true });
@@ -107,13 +108,17 @@ async function backgroundScan() {
     const minEv = Number(process.env.NOTIFY_MIN_EV || 0.05);
     let sent = 0;
     for (const s of r.setups) {
-      if (!(s.status === 'CONFIRMED' || (s.edge && s.ev >= minEv))) continue;
+      // Every shown setup is sent once per stage (waiting, then again when the signal candle prints).
+      // Set NOTIFY_ONLY_EDGE=1 to limit waiting setups to the ones with a proven backtest edge.
+      if (process.env.NOTIFY_ONLY_EDGE === '1' && !(s.status === 'CONFIRMED' || (s.edge && s.ev >= minEv))) continue;
       const key = `${s.id}|${s.status}`;
-      if (notified.has(key)) continue;
-      notified.add(key);
-      if (notified.size > 1000) notified.clear();
-      if (sent >= 8) continue;
-      if (await sendTelegram(formatSetup(s))) sent++;
+      if (notified.has(key) || sent >= 8) continue;
+      if (await sendTelegram(formatSetup(s))) { // only remember it once Telegram accepted it, so a failed send is retried
+        sent++;
+        notified.add(key);
+        if (notified.size > 1000) notified.clear();
+        save('tg-sent.json', [...notified]);
+      }
     }
   } catch (e) {
     console.error('background scan:', e.message);
