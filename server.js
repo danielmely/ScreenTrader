@@ -54,7 +54,8 @@ app.get('/api/config', (_req, res) => {
 // Saved trade settings. The app re-sends its saved copy on load when the server has none (a redeploy can wipe the file).
 // markets / tfs limit the background scan that feeds Telegram, so alerts follow what you picked in the app.
 const stored = load('settings.json', null);
-const settings = { minRR: 1.5, markets: null, tfs: null, risk: 100, follow: true, auto: true, fee: 1, slipTicks: 1, ...(stored || {}) };
+const settings = { minRR: 1.5, markets: null, tfs: null, risk: 100, follow: true, auto: true, fee: 1, slipTicks: 1, leverage: {}, ...(stored || {}) };
+setPaperBotConfig({ leverage: settings.leverage });
 setPaperBotConfig({ commission: settings.fee, slipTicks: settings.slipTicks });
 setMinRR(settings.minRR);
 const knownSyms = new Set(MARKETS.map((m) => m.symbol)), knownTfs = new Set(Object.keys(TIMEFRAMES));
@@ -77,6 +78,7 @@ app.post('/api/settings', (req, res) => {
   if ('fee' in b && Number.isFinite(Number(b.fee)) && Number(b.fee) >= 0 && Number(b.fee) <= 50) settings.fee = Number(b.fee);
   if ('slipTicks' in b && Number.isFinite(Number(b.slipTicks)) && Number(b.slipTicks) >= 0 && Number(b.slipTicks) <= 20) settings.slipTicks = Math.round(Number(b.slipTicks));
   setPaperBotConfig({ commission: settings.fee, slipTicks: settings.slipTicks });
+  if (b.leverage && typeof b.leverage === 'object') { const lv = {}; for (const [k, v] of Object.entries(b.leverage)) { const n = Number(v); if (knownSyms.has(k) && Number.isFinite(n) && n >= 0 && n <= 1000) lv[k] = Math.round(n * 10) / 10; } settings.leverage = lv; setPaperBotConfig({ leverage: lv }); }
   if ('follow' in b) settings.follow = !!b.follow;
   if ('auto' in b) settings.auto = !!b.auto;
   settings.__touched = true;
@@ -191,7 +193,7 @@ app.post('/api/backtest', async (req, res) => {
   try {
     const b = req.body || {};
     res.json(await runBacktest({ markets: Array.isArray(b.markets) ? b.markets.filter((x) => knownSyms.has(x)) : settings.markets, tfs: Array.isArray(b.tfs) ? b.tfs.filter((x) => knownTfs.has(x)) : settings.tfs,
-      days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks, minOne: paperBotConfig().minOne }));
+      days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks, minOne: paperBotConfig().minOne, leverage: settings.leverage || {}, startBalance: paperBotConfig().startBalance }));
   } catch (e) { res.status(500).json({ error: e.message }); } finally { btBusy = false; }
 });
 app.get('/api/paperbot', async (_req, res) => { await resolvePaperBot(); res.json(paperBotStats()); });

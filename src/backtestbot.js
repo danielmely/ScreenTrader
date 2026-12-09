@@ -8,11 +8,12 @@ import { getCandles } from './providers.js';
 import { computeIndicators, findPivots } from './indicators.js';
 import { makeCtx, detect, signalPrinted } from './setups.js';
 import { CONTRACTS } from './broker.js';
+import { leverageMax } from './paperbot.js';
 
 const MAX_HOURS = 12;
 const et = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false }) {
+export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false, leverage = {}, startBalance = 10000 }) {
   days = Math.min(365, Math.max(1, Math.round(days)));
   const since = Date.now() / 1000 - days * 86400;
   const syms = (markets?.length ? markets : MARKETS.map((m) => m.symbol)).filter((s) => bySymbol.get(s) && CONTRACTS[s]);
@@ -50,7 +51,10 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
     const fill = long ? e.entry + slip : e.entry - slip;
     const riskPts = Math.abs(fill - e.stop);
     if (long ? !(e.stop < fill && fill < e.target) : !(e.target < fill && fill < e.stop)) { skip('price already past stop or target'); continue; }
-    const qty = Math.min(cfg.maxContracts, Math.max(minOne ? 1 : 0, Math.floor(riskUsd / (riskPts * spec.pointValue))));
+    let qty = Math.min(cfg.maxContracts, Math.max(minOne ? 1 : 0, Math.floor(riskUsd / (riskPts * spec.pointValue))));
+    const levMax = leverageMax(leverage[e.symbol], startBalance + trades.reduce((a, t) => a + t.pnl, 0), fill, spec.pointValue);
+    if (levMax < 1) { skip('leverage cap too low for one contract'); continue; }
+    qty = Math.min(qty, levMax);
     if (qty < 1) { skip('one contract risks more than your risk per trade'); continue; }
     let exit = null, status = null, closedAt = null;
     for (let j = e.i + 1; j < e.c.length; j++) {
