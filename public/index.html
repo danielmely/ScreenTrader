@@ -92,6 +92,9 @@
     <h2 style="margin-top:14px">Feed your TradingView charts</h2>
     <div class="small mut">Add the ScreenTrader Feed indicator to a chart, enter your webhook secret in its settings, then create one alert on it: Condition "ScreenTrader Feed" then "Any alert() function call", Webhook URL on, same URL as above. Every closed candle from that chart (plus ADX/DI) then flows into the scanner. Do this per chart and timeframe you want fed.</div>
     <div class="actions"><button class="sm" id="copyPine">Copy Pine script</button><a class="small" style="color:var(--acc)" href="/ScreenTraderFeed.pine" target="_blank">View</a><span class="small mut" id="copyMsg"></span></div>
+    <h2 style="margin-top:14px">Trade Box indicator</h2>
+    <div class="small mut">For the Add to Chart button: add this indicator once, then paste each trade code into its Trade code setting. Save it to your TradingView scripts so it is also available in the phone app.</div>
+    <div class="actions"><button class="sm" id="copyBox">Copy Trade Box script</button><a class="small" style="color:var(--acc)" href="/ScreenTraderBox.pine" target="_blank">View</a></div>
     <div id="feedList" class="small mut" style="margin-top:8px">No charts feeding yet.</div>
     <h2 style="margin-top:14px">Recent alerts</h2>
     <div id="alerts" class="small mut">None yet.</div>
@@ -178,7 +181,7 @@ function renderPickers() {
 }
 
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-m],[data-t],[data-all],[data-pick],[data-take],[data-del]');
+  const el = e.target.closest('[data-m],[data-t],[data-all],[data-pick],[data-take],[data-del],[data-addchart]');
   if (!el) return;
   if (el.dataset.m) { toggle(selMarkets, el.dataset.m); store.set('markets2', [...selMarkets]); renderPickers(); }
   else if (el.dataset.t) { toggle(selTfs, el.dataset.t); store.set('tfs2', [...selTfs]); renderPickers(); rescheduleAuto(); }
@@ -196,6 +199,7 @@ document.addEventListener('click', (e) => {
   }
   else if (el.dataset.pick) { selId = el.dataset.pick; renderBest(); window.scrollTo({ top: $('bestCard').offsetTop - 10, behavior: 'smooth' }); }
   else if (el.dataset.take) takeTrade(el.dataset.take);
+  else if (el.dataset.addchart) addToChart(el.dataset.addchart);
   else if (el.dataset.del) delTrade(el.dataset.del);
 });
 function toggle(set, v) { set.has(v) ? set.delete(v) : set.add(v); }
@@ -266,6 +270,7 @@ function renderBest() {
     ${oddsBlock(s)}
     <h2 style="margin-top:14px">Why</h2>
     <ul>${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
+    <div class="actions"><button class="sm" data-addchart="${esc(s.id)}">Add to Chart</button><span class="small mut" id="addMsg"></span></div>
     <div class="actions">
       ${done ? `<span class="small mut">Risk $</span><input type="number" id="risk" value="${store.get('risk', 100)}" min="1"><button class="sm" data-take="${esc(s.id)}">Take paper trade</button>` : '<span class="small mut">Paper trade unlocks when the signal candle prints.</span>'}
     </div>`;
@@ -305,6 +310,18 @@ function tickCountdown() {
 }
 setInterval(tickCountdown, 1000);
 
+// TradingView cannot be driven from outside, so this copies a trade code for the ScreenTrader Trade Box indicator and opens the chart.
+async function addToChart(id) {
+  const s = scanData?.setups.find((x) => x.id === id); if (!s) return;
+  const TF_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 }[s.tf];
+  const code = ['ST1', s.dir, s.entry, s.stop, s.target, s.trigger, Math.round(s.signal.opensAt / 1000), Math.round(s.signal.closesAt / 1000), TF_SEC].join('|');
+  const url = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(s.tv) + '&interval=' + encodeURIComponent(s.tvInterval);
+  let copied = true;
+  try { await navigator.clipboard.writeText(code); } catch { copied = false; }
+  $('addMsg').innerHTML = (copied ? 'Trade code copied. ' : `Copy this code: <b>${esc(code)}</b> `) + 'In TradingView, open the ScreenTrader Trade Box settings and paste it into Trade code.';
+  window.open(url, '_blank');
+}
+
 async function takeTrade(id) {
   const riskUsd = Number($('risk')?.value) || 100;
   store.set('risk', riskUsd);
@@ -342,6 +359,10 @@ async function loadFeed() {
     $('feedList').innerHTML = f.slice(0, 12).map((x) => `<div>${esc(x.symbol)} ${esc(x.tf)} · ${x.bars} candles · last ${time(x.lastBar)}</div>`).join('');
   } catch {}
 }
+$('copyBox').onclick = async () => {
+  try { const t = await (await fetch('/ScreenTraderBox.pine')).text(); await navigator.clipboard.writeText(t); $('copyMsg').textContent = 'Trade Box script copied. Paste it in the Pine Editor.'; }
+  catch { $('copyMsg').textContent = 'Could not copy, use View.'; }
+};
 $('copyPine').onclick = async () => {
   try { const t = await (await fetch('/ScreenTraderFeed.pine')).text(); await navigator.clipboard.writeText(t); $('copyMsg').textContent = 'Copied. Paste it in the Pine Editor.'; }
   catch { $('copyMsg').textContent = 'Could not copy, use View.'; }

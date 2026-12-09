@@ -1,0 +1,49 @@
+//@version=6
+// ScreenTrader Trade Box
+// Draws a ScreenTrader trade on your chart: a yellow box where the signal candle must land, then a green profit box
+// and a red stop box starting at the signal candle's close.
+//
+// Setup (once): add this indicator to a chart. TradingView cannot be controlled from outside, so for each trade
+// tap "Add to Chart" in ScreenTrader, which copies a trade code, then paste that code into this indicator's
+// "Trade code" setting (indicator settings > Inputs). Use the same market and timeframe as the trade.
+
+indicator("ScreenTrader Trade Box", overlay = true, max_boxes_count = 10, max_lines_count = 10, max_labels_count = 10)
+
+code  = input.string("", "Trade code (from ScreenTrader)")
+bars  = input.int(30, "Box length (candles)", minval = 5, maxval = 400)
+
+var array<box>   boxes  = array.new<box>()
+var array<line>  lines  = array.new<line>()
+var array<label> labels = array.new<label>()
+
+if barstate.islast
+    for b in boxes
+        box.delete(b)
+    for l in lines
+        line.delete(l)
+    for t in labels
+        label.delete(t)
+    array.clear(boxes)
+    array.clear(lines)
+    array.clear(labels)
+
+    parts = str.split(code, "|")
+    if array.size(parts) >= 9 and array.get(parts, 0) == "ST1"
+        isLong = array.get(parts, 1) == "long"
+        entry   = str.tonumber(array.get(parts, 2))
+        stopP   = str.tonumber(array.get(parts, 3))
+        target  = str.tonumber(array.get(parts, 4))
+        trigger = str.tonumber(array.get(parts, 5))
+        sigOpen  = int(str.tonumber(array.get(parts, 6))) * 1000
+        sigClose = int(str.tonumber(array.get(parts, 7))) * 1000
+        tfMs     = int(str.tonumber(array.get(parts, 8))) * 1000
+        endT = sigClose + bars * tfMs
+        risk = math.abs(entry - stopP)
+        zoneEdge = isLong ? trigger + 0.5 * risk : trigger - 0.5 * risk
+
+        // Signal candle landing zone: it must close beyond the trigger
+        array.push(boxes, box.new(sigOpen, math.max(trigger, zoneEdge), sigClose, math.min(trigger, zoneEdge), xloc = xloc.bar_time, border_color = color.new(color.yellow, 0), border_style = line.style_dashed, bgcolor = color.new(color.yellow, 85), text = isLong ? "Signal: close above" : "Signal: close below", text_color = color.yellow, text_size = size.small))
+        // Profit and stop boxes from the signal candle close
+        array.push(boxes, box.new(sigClose, math.max(entry, target), endT, math.min(entry, target), xloc = xloc.bar_time, border_color = color.new(color.green, 40), bgcolor = color.new(color.green, 85), text = "Target", text_color = color.green, text_size = size.small))
+        array.push(boxes, box.new(sigClose, math.max(entry, stopP), endT, math.min(entry, stopP), xloc = xloc.bar_time, border_color = color.new(color.red, 40), bgcolor = color.new(color.red, 85), text = "Stop", text_color = color.red, text_size = size.small))
+        array.push(lines, line.new(sigClose, entry, endT, entry, xloc = xloc.bar_time, color = color.white, style = line.style_dashed))
