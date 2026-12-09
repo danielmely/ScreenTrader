@@ -5,16 +5,17 @@ import { CONTRACTS } from './broker.js';
 import { brokerConfig } from './autotrade.js';
 import { load, save } from './store.js';
 
-const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, trades: [] });
+const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, trades: [] });
 const persist = () => save('paperbot.json', st);
 const MAX_HOURS = 12; // a trade still open after this long is closed at the latest price
 const today = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks }; }
+export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000 }; }
 export function setPaperBotConfig(b) {
   if ('enabled' in b) st.enabled = !!b.enabled;
   const c = Number(b.commission); if (Number.isFinite(c) && c >= 0 && c <= 50) st.commission = c;
   const k = Number(b.slipTicks); if (Number.isFinite(k) && k >= 0 && k <= 20) st.slipTicks = Math.round(k);
+  const sb = Number(b.startBalance); if (Number.isFinite(sb) && sb >= 100 && sb <= 10000000) st.startBalance = Math.round(sb);
   persist();
 }
 export function resetPaperBot() { st.trades = []; persist(); }
@@ -81,9 +82,10 @@ export function paperBotStats() {
   const gp = closed.filter((t) => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -closed.filter((t) => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
   return {
     config: paperBotConfig(), closed: closed.length, open: st.trades.filter((t) => t.status === 'open').length, wins, winRate: closed.length ? wins / closed.length : null,
+    startBalance: st.startBalance ?? 10000, balance: Math.round(((st.startBalance ?? 10000) + net) * 100) / 100, skipped: st.trades.filter((t) => t.status === 'skipped').length,
     net: Math.round(net * 100) / 100, today: Math.round(dayNet * 100) / 100, maxDrawdown: Math.round(dd * 100) / 100,
     avgR: closed.length ? Math.round(closed.reduce((a, t) => a + (t.r || 0), 0) / closed.length * 100) / 100 : null,
     profitFactor: gl > 0 ? Math.round(gp / gl * 100) / 100 : null,
-    trades: st.trades.slice(0, 40),
+    trades: st.trades.slice(0, 100),
   };
 }
