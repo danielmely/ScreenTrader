@@ -5,16 +5,17 @@ import { CONTRACTS } from './broker.js';
 import { brokerConfig } from './autotrade.js';
 import { load, save } from './store.js';
 
-const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, trades: [] });
+const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: true, trades: [] });
 const persist = () => save('paperbot.json', st);
 const MAX_HOURS = 12; // a trade still open after this long is closed at the latest price
 const today = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000 }; }
+export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne !== false }; }
 export function setPaperBotConfig(b) {
   if ('enabled' in b) st.enabled = !!b.enabled;
   const c = Number(b.commission); if (Number.isFinite(c) && c >= 0 && c <= 50) st.commission = c;
   const k = Number(b.slipTicks); if (Number.isFinite(k) && k >= 0 && k <= 20) st.slipTicks = Math.round(k);
+  if ('minOne' in b) st.minOne = !!b.minOne;
   const sb = Number(b.startBalance); if (Number.isFinite(sb) && sb >= 100 && sb <= 10000000) st.startBalance = Math.round(sb);
   persist();
 }
@@ -64,7 +65,7 @@ export async function paperBotTick(setups, riskUsd, now = Date.now()) {
     const fill = s.dir === 'long' ? s.entry + slip : s.entry - slip;
     const riskPts = Math.abs(fill - s.stop), rewardPts = Math.abs(s.target - fill);
     const beyond = s.dir === 'long' ? !(s.stop < fill && fill < s.target) : !(s.target < fill && fill < s.stop);
-    const qty = Math.min(cfg.maxContracts, Math.floor(riskUsd / (riskPts * spec.pointValue)));
+    const qty = Math.min(cfg.maxContracts, Math.max(st.minOne !== false ? 1 : 0, Math.floor(riskUsd / (riskPts * spec.pointValue))));
     if (beyond || !(riskPts > 0)) { log('price already past the stop or target'); continue; }
     if (qty < 1) { log(`one contract would risk more than $${riskUsd}`); continue; }
     st.trades.unshift({ id: s.id, symbol: s.symbol, name: s.name, tf: s.tf, dir: s.dir, label: s.label, qty, fill, stop: s.stop, target: s.target, rr: rewardPts / riskPts, openedAt: Math.ceil(s.signal.closesAt / 1000), takenAt: now, status: 'open', pnl: null, r: null });

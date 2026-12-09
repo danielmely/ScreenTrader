@@ -15,7 +15,7 @@ import { load, save } from './src/store.js';
 import { brokerConfigured } from './src/broker.js';
 import { status as brokerStatus, brokerConfig, setBrokerConfig, setArmed, testConnection, flattenNow, maybeTrade, runnerPoll, runnerReport, route } from './src/autotrade.js';
 import { runBacktest } from './src/backtestbot.js';
-import { paperBotTick, paperBotStats, setPaperBotConfig, resetPaperBot, resolvePaperBot } from './src/paperbot.js';
+import { paperBotConfig, paperBotTick, paperBotStats, setPaperBotConfig, resetPaperBot, resolvePaperBot } from './src/paperbot.js';
 import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -191,7 +191,7 @@ app.post('/api/backtest', async (req, res) => {
   try {
     const b = req.body || {};
     res.json(await runBacktest({ markets: Array.isArray(b.markets) ? b.markets.filter((x) => knownSyms.has(x)) : settings.markets, tfs: Array.isArray(b.tfs) ? b.tfs.filter((x) => knownTfs.has(x)) : settings.tfs,
-      days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks }));
+      days: Number(b.days) || 30, riskUsd: settings.risk, minRR: settings.minRR, cfg: brokerConfig(), fee: settings.fee, slipTicks: settings.slipTicks, minOne: paperBotConfig().minOne }));
   } catch (e) { res.status(500).json({ error: e.message }); } finally { btBusy = false; }
 });
 app.get('/api/paperbot', async (_req, res) => { await resolvePaperBot(); res.json(paperBotStats()); });

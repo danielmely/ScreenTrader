@@ -121,13 +121,15 @@
     <div id="pbAcct" class="acct"></div>
     <div class="actions" style="margin:8px 0"><label class="small">Starting balance $ <input type="number" id="pbStart" min="100" step="100" style="width:100px"></label></div>
     <div class="actions" style="margin-top:10px"><label class="small"><input type="checkbox" id="pbOn"> Bot on</label><i class="info" data-i="iBot">i</i></div>
+    <div class="actions" style="margin-top:8px"><label class="small"><input type="checkbox" id="pbMin"> Trade at least 1 contract</label><i class="info" data-i="iMin">i</i></div>
+    <div class="infotext" id="iMin" hidden>Futures contracts have a fixed size, so one contract can risk more than your Risk per trade (for example MNQ with a wide stop). When this is on, those signals are taken with 1 contract and the real dollar risk can exceed your setting. When off, they are skipped. Applies to the paper account and backtest only.</div>
     <div class="infotext" id="iBot" hidden>A fake account fed only by your feed data. It takes every confirmed signal that passes your rules (fresh within 2 minutes, your risk per trade, max contracts, trades per day, daily loss, one position at a time) and lists skipped signals with the reason. No real orders. If a candle touches both stop and target, the stop counts first. Fees and slippage are in Trade Settings. Signals only appear when live candles arrive from your TradingView Feed indicator.</div>
     <div id="pbStats" class="small" style="margin:12px 0"></div>
     <div id="pbList" class="small"></div>
     <div class="actions" style="margin-top:10px"><button class="sm" id="pbReset" style="color:#ff6b6b">Reset results</button></div>
     <h2 style="margin-top:16px">Backtest<i class="info" data-i="iBt">i</i></h2>
     <div class="infotext" id="iBt" hidden>Replays recent history through the same rules, using the markets and timeframes selected in Trade Settings plus your risk, minimum reward:risk, limits, fees and slippage. Limits come from the Auto-Trade panel.</div>
-    <div class="actions" style="margin-top:10px"><select id="btDays"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="60">Last 60 days</option></select><button class="sm" id="btRun">Run backtest</button></div>
+    <div class="actions" style="margin-top:10px"><select id="btDays"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="60">Last 60 days</option><option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="365">Last 365 days</option></select><button class="sm" id="btRun">Run backtest</button></div>
     <div id="btOut" class="small" style="margin-top:10px"></div>
     <h2 style="margin-top:18px">Trades you took</h2>
     <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
@@ -536,7 +538,7 @@ async function checkFollow() {
   setAuto($('auto').checked);
   // ---- Paper bot panel ----
   const pbDraw = (r) => {
-    $('pbOn').checked = r.config.enabled;
+    $('pbOn').checked = r.config.enabled; $('pbMin').checked = r.config.minOne;
     if (document.activeElement !== $('pbStart')) $('pbStart').value = r.startBalance;
     const ret = r.startBalance ? (r.balance - r.startBalance) / r.startBalance * 100 : 0;
     $('pbAcct').innerHTML = `<div class="mut small">Paper account balance</div><div style="font-size:28px;font-weight:700">$${r.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div><div class="small ${r.net >= 0 ? 'win' : 'loss'}">${r.net >= 0 ? '+' : ''}${ret.toFixed(2)}% since start · ${r.skipped} signals skipped</div>`;
@@ -546,6 +548,7 @@ async function checkFollow() {
   };
   const pbLoad = async () => { try { pbDraw(await api('/api/paperbot')); } catch {} };
   $('pbOn').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: $('pbOn').checked }) })); } catch {} };
+  $('pbMin').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minOne: $('pbMin').checked }) })); } catch {} };
   $('pbStart').onchange = async () => { try { pbDraw(await api('/api/paperbot/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ startBalance: Number($('pbStart').value) }) })); } catch {} };
   $('pbReset').onclick = async () => { if (!confirm('Erase all paper bot results?')) return; try { pbDraw(await api('/api/paperbot/reset', { method: 'POST' })); } catch {} };
   const btDraw = (r) => {

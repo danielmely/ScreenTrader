@@ -15,22 +15,24 @@ function ttlFor(tfKey) {
   return Math.min(600, Math.max(60, Math.floor(sec / 5))) * 1000;
 }
 
-export async function getCandles(symbol, tfKey, { force = false } = {}) {
+export async function getCandles(symbol, tfKey, { force = false, long = false } = {}) {
   const tf = TIMEFRAMES[tfKey];
   if (!tf) throw new Error(`Unknown timeframe ${tfKey}`);
-  const key = `${PROVIDER}|${symbol}|${tfKey}`;
+  const key = `${PROVIDER}|${symbol}|${tfKey}${long ? '|long' : ''}`;
   const hit = cache.get(key);
-  if (!force && hit && Date.now() - hit.at < ttlFor(tfKey)) return mergeFeed(symbol, tfKey, hit.candles);
-  const candles = PROVIDER === 'demo' ? demoCandles(symbol, tfKey) : await yahooCandles(symbol, tfKey);
+  if (!force && hit && Date.now() - hit.at < (long ? 3600000 : ttlFor(tfKey))) return mergeFeed(symbol, tfKey, hit.candles);
+  const candles = PROVIDER === 'demo' ? demoCandles(symbol, tfKey) : await yahooCandles(symbol, tfKey, long);
   cache.set(key, { at: Date.now(), candles });
   return mergeFeed(symbol, tfKey, candles);
 }
 
 // ---------- Yahoo ----------
 
-async function yahooCandles(symbol, tfKey) {
+// Longest history Yahoo allows per interval (used by the backtest only; live scans keep the shorter ranges).
+const LONG_RANGE = { '5m': '60d', '15m': '60d', '30m': '60d', '1h': '365d', '4h': '365d' };
+async function yahooCandles(symbol, tfKey, long = false) {
   const tf = TIMEFRAMES[tfKey];
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${tf.yahoo}&range=${tf.range}&includePrePost=true`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${tf.yahoo}&range=${long ? (LONG_RANGE[tfKey] || tf.range) : tf.range}&includePrePost=true`;
   const res = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ScreenTrader/0.1)', Accept: 'application/json' },
     signal: AbortSignal.timeout(15000),

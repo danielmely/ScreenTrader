@@ -12,14 +12,14 @@ import { CONTRACTS } from './broker.js';
 const MAX_HOURS = 12;
 const et = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1 }) {
-  days = Math.min(90, Math.max(1, Math.round(days)));
+export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minRR = 1.5, cfg, fee = 1, slipTicks = 1, minOne = false }) {
+  days = Math.min(365, Math.max(1, Math.round(days)));
   const since = Date.now() / 1000 - days * 86400;
   const syms = (markets?.length ? markets : MARKETS.map((m) => m.symbol)).filter((s) => bySymbol.get(s) && CONTRACTS[s]);
   const tfKeys = (tfs?.length ? tfs : Object.keys(TIMEFRAMES)).filter((t) => TIMEFRAMES[t]);
   const events = []; const coverage = [];
   for (const sym of syms) for (const tf of tfKeys) {
-    let c; try { c = await getCandles(sym, tf); } catch (e) { coverage.push({ symbol: sym, tf, error: e.message }); continue; }
+    let c; try { c = await getCandles(sym, tf, { long: true }); } catch (e) { coverage.push({ symbol: sym, tf, error: e.message }); continue; }
     const sec = TIMEFRAMES[tf].sec;
     const ctx = makeCtx(c, computeIndicators(c), findPivots(c));
     coverage.push({ symbol: sym, tf, from: c[0].t * 1000, to: c[c.length - 1].t * 1000, bars: c.length });
@@ -50,7 +50,7 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
     const fill = long ? e.entry + slip : e.entry - slip;
     const riskPts = Math.abs(fill - e.stop);
     if (long ? !(e.stop < fill && fill < e.target) : !(e.target < fill && fill < e.stop)) { skip('price already past stop or target'); continue; }
-    const qty = Math.min(cfg.maxContracts, Math.floor(riskUsd / (riskPts * spec.pointValue)));
+    const qty = Math.min(cfg.maxContracts, Math.max(minOne ? 1 : 0, Math.floor(riskUsd / (riskPts * spec.pointValue))));
     if (qty < 1) { skip('one contract risks more than your risk per trade'); continue; }
     let exit = null, status = null, closedAt = null;
     for (let j = e.i + 1; j < e.c.length; j++) {
