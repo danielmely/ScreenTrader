@@ -77,6 +77,8 @@
   #drawer .dhead { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
   #drawer .dhead b { font-size:16px; }
   .mitem { width:100%; display:flex; justify-content:space-between; align-items:center; background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:12px; padding:14px; font-size:15px; font-weight:600; margin:8px 0; text-align:left; }
+  #menuList:not([hidden]) { display:flex; flex-direction:column; min-height:calc(100dvh - 150px - env(safe-area-inset-bottom)); }
+  #menuList .mitem.last { margin-top:auto; }
   .mitem span { color:var(--mut); font-size:20px; }
 </style>
 </head>
@@ -93,7 +95,7 @@
     <button class="mitem" data-panel="pNotify">🔔 Notifications<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pBroker">🤖 Auto-Trade<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pSettings">⚙️ Trade Settings<span>&rsaquo;</span></button>
-    <button class="mitem" data-panel="pConnect">📡 Connect TradingView<span>&rsaquo;</span></button>
+    <button class="mitem last" data-panel="pConnect">📡 Connect TradingView<span>&rsaquo;</span></button>
   </div>
   <section class="panel" id="pConnect" data-title="Connect TradingView" hidden>
     <div class="small mut">TradingView has no login API, so it connects through alerts. In TradingView, create an alert on any chart or indicator, turn on <b>Webhook URL</b>, and paste this URL:</div>
