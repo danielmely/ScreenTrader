@@ -611,7 +611,7 @@ async function checkFollow() {
       const f = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + v + 'R');
       window.thRes = {}; r.sweep.forEach((u) => { window.thRes[u.name] = u.best; });
       $('thOut').innerHTML = r.sweep.map((u) => {
-        if (!u.best.length) return `<b>${esc(u.name)}</b><div class="mut">Not enough trades pass these filters (${u.signals} signals) to pick thresholds.</div>`;
+        if (!u.best.length) return `<b>${esc(u.name)}</b><div class="mut">Too few of the ${u.signals} signals pass all ${r.keys.length} ticked filters. Untick some; 2 or 3 works best.</div>`;
         return `<b>${esc(u.name)}</b><div class="mut">${u.settingsTested} settings tried, ${u.positive} of ${u.qualified} testable ones profitable. Best first:</div>` + u.best.map((l, k) => `<div class="list-item" style="cursor:default"><div class="mut">${[l.vol != null ? 'vol ' + l.vol + 'x' : '', l.conf != null ? 'conf ' + l.conf : '', l.rr != null ? 'R:R ' + l.rr : ''].filter(Boolean).join(', ') || 'no numeric filter'}<br>${l.n} trades · win ${l.win}%<br>neighbours avg ${f(l.plateau)}</div><div style="text-align:right"><b class="${l.exp > 0 ? 'win' : 'loss'}">${f(l.exp)}</b><br><span class="mut">earlier ${f(l.earlier)} · later ${f(l.later)}</span><br><a href="#" class="useT" data-u="${esc(u.name)}" data-k="${k}">use these</a></div></div>`).join('');
       }).join('<br>') + '<div class="mut" style="margin-top:6px">Prefer a setting whose neighbours are also positive: that is a plateau, not a lucky spike.</div>'; }
     catch (e) { $('thOut').textContent = e.message; } $('thTest').disabled = false; };
