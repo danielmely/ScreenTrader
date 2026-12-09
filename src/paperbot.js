@@ -45,6 +45,7 @@ export function createPaperBot(file, initial = {}, mem = false) {
     { const sb = num(b.startBalance, 100, 1e7); if (sb !== undefined) st.startBalance = Math.round(sb); }
     persist();
   }
+  const wipe = () => { for (const k of Object.keys(st)) delete st[k]; Object.assign(st, { enabled: true, name: '', markets: [], kinds: [], riskUsd: null, minRR: null, maxTrades: null, maxDailyLoss: null, maxContracts: null, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, maxOpen: 1, required: [], combos: [], tfs: [], th: DEFAULT_TH, leverage: {}, trades: [] }); persist(); };
   const reset = () => { st.trades = []; persist(); };
   const money = (t, exit) => { const spec = CONTRACTS[t.symbol]; return ((t.dir === 'long' ? exit - t.fill : t.fill - exit) * spec.pointValue * t.qty) - st.commission * t.qty; };
 
@@ -136,7 +137,7 @@ export function createPaperBot(file, initial = {}, mem = false) {
       trades: st.trades.slice(0, 100),
     };
   }
-  return { config, setConfig, reset, resolve, tick, stats, hasTrades: () => st.trades.length > 0 };
+  return { config, setConfig, reset, wipe, resolve, tick, stats, hasTrades: () => st.trades.length > 0 };
 }
 
 // The original single paper account (kept so existing data and tests keep working).

@@ -10,7 +10,7 @@ import { addAlert, listAlerts } from './src/tv.js';
 import { addBar, feedStatus } from './src/feed.js';
 import { getFollow } from './src/follow.js';
 import { parseWebhookBody, redact } from './src/parse.js';
-import { take, resolveAll, remove } from './src/paper.js';
+import { take, resolveAll, remove, clearAll as clearPaperTrades } from './src/paper.js';
 import { load, save } from './src/store.js';
 import { brokerConfigured } from './src/broker.js';
 import { status as brokerStatus, brokerConfig, setBrokerConfig, setArmed, testConnection, flattenNow, maybeTrade, runnerPoll, runnerReport, route } from './src/autotrade.js';
@@ -19,7 +19,7 @@ import { findStrategies } from './src/strategyfinder.js';
 import { findFilters } from './src/filterfinder.js';
 import { paperBotConfig, paperBotTick, paperBotStats, setPaperBotConfig, resetPaperBot, resolvePaperBot } from './src/paperbot.js';
 import { createPaperBot } from './src/paperbot.js';
-import { listBots, getBotStats, resolveBot, createBot, updateBot, resetBot, deleteBot, activeBots, botScope } from './src/bots.js';
+import { listBots, wipeAllBots, getBotStats, resolveBot, createBot, updateBot, resetBot, deleteBot, activeBots, botScope } from './src/bots.js';
 import { PRESETS } from './src/presets.js';
 import { SETUP_LABELS } from './src/setups.js';
 import { sendTelegram, telegramEnabled, formatSetup, lastTelegramError } from './src/telegram.js';
@@ -134,6 +134,13 @@ app.post('/api/paper/take', (req, res) => {
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
+});
+
+// Start fresh: erase all paper results (saved bots, the old paper account, trades you took). Settings, Auto-Trade, TradingView connection and its data stay.
+app.post('/api/startfresh', (req, res) => {
+  if (req.body?.confirm !== 'start fresh') return res.status(400).json({ error: 'Type start fresh to confirm' });
+  wipeAllBots(); clearPaperTrades();
+  res.json({ ok: true });
 });
 
 app.delete('/api/paper/:id', (req, res) => {

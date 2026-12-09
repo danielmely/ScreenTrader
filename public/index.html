@@ -140,6 +140,9 @@
     <div class="actions" style="margin-top:10px"><span class="small mut">At least 1 :</span><input type="number" id="minRR" min="1" max="10" step="0.1" value="1.5"><span class="small mut" id="rrMsg"></span></div>
     <h2 style="margin-top:14px">Paper trade risk</h2>
     <div class="actions"><span class="small mut">Risk $ per trade</span><input type="number" id="riskDefault" min="1" value="100"></div>
+    <h2 style="margin-top:18px">Start fresh <i class="info" data-i="iFresh">i</i></h2>
+    <div class="infotext" id="iFresh" hidden>Erases every saved bot, the old paper account and the trades you took. Your settings, Auto-Trade and the TradingView connection with its data are kept. This cannot be undone.</div>
+    <div class="actions"><button class="sm" id="freshBtn" style="color:#ff6b6b">Erase all paper results</button></div>
     <div class="small mut" id="setMsg" style="margin-top:10px"></div>
   </section>
   <section class="panel" id="pNotify" data-title="Notifications" hidden>
@@ -603,5 +606,15 @@ async function checkFollow() {
   </div>
 </div>
 <script src="/tester.js"></script>
+<script>
+$('freshBtn').onclick = async () => {
+  if (prompt('This erases all paper bots and results. Type: start fresh') !== 'start fresh') return;
+  try {
+    await api('/api/startfresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'start fresh' }) });
+    try { localStorage.removeItem('testerDraft'); localStorage.removeItem('tOpen'); } catch {}
+    $('setMsg').textContent = 'Everything paper-related was erased.'; setTimeout(() => location.reload(), 800);
+  } catch (e) { $('setMsg').textContent = e.message; }
+};
+</script>
 </body>
 </html>

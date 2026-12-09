@@ -38,3 +38,5 @@ export function botScope() {
   for (const b of bs) { const c = b.config(); if (c.markets.length) c.markets.forEach((x) => mk.add(x)); else allM = true; if (c.tfs.length) c.tfs.forEach((x) => tf.add(x)); else allT = true; }
   return { markets: allM ? [] : [...mk], tfs: allT ? [] : [...tf] };
 }
+// Start fresh: every saved bot, the old paper account and all their results are erased.
+export function wipeAllBots() { for (const b of [...reg.bots]) deleteBot(b.id); mainBot.wipe(); }

@@ -51,3 +51,5 @@ export function remove(id) {
 }
 
 export const listTrades = () => trades;
+
+export function clearAll() { trades = []; save('paper.json', trades); }
