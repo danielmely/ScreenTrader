@@ -81,7 +81,7 @@
     <button class="mitem" data-panel="pConnect">Connect TradingView<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pPaper">Paper trades<span>&rsaquo;</span></button>
     <button class="mitem" data-panel="pNotify">Notifications<span>&rsaquo;</span></button>
-    <button class="mitem" data-panel="pSettings">Settings<span>&rsaquo;</span></button>
+    <button class="mitem" data-panel="pSettings">Trade settings<span>&rsaquo;</span></button>
   </div>
   <section class="panel" id="pConnect" data-title="Connect TradingView" hidden>
     <div class="small mut">TradingView has no login API, so it connects through alerts. In TradingView, create an alert on any chart or indicator, turn on <b>Webhook URL</b>, and paste this URL:</div>
@@ -106,10 +106,23 @@
   <section class="panel" id="pPaper" data-title="Paper trades" hidden>
     <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
   </section>
-  <section class="panel" id="pSettings" data-title="Settings" hidden>
-    <h2>Minimum risk : reward</h2>
-    <div class="small mut">Only show (and send to Telegram) setups whose reward is at least this many times the risk. Setups already need 1.5 or more.</div>
+  <section class="panel" id="pSettings" data-title="Trade settings" hidden>
+    <div class="small mut">Everything here is saved and restored every time you open the app. Telegram alerts only cover the markets and timeframes you pick here.</div>
+    <details class="dd"><summary><span>Futures<span class="cnt" id="cntFut"></span></span></summary>
+      <div class="body"><div class="chips" id="fut"></div><div class="small"><a href="#" data-all="futures" style="color:var(--acc)">all/none</a></div></div></details>
+    <details class="dd"><summary><span>Forex<span class="cnt" id="cntFx"></span></span></summary>
+      <div class="body"><div class="chips" id="fx"></div><div class="small"><a href="#" data-all="forex" style="color:var(--acc)">all/none</a></div></div></details>
+    <details class="dd"><summary><span>Timeframes<span class="cnt" id="cntTf"></span></span></summary>
+      <div class="body"><div class="chips" id="tfs"></div><div class="small"><a href="#" data-all="tfs" style="color:var(--acc)">all/none</a></div></div></details>
+    <div class="small" style="margin-top:10px"><label><input type="checkbox" id="follow" checked> Follow my TradingView chart</label>
+      <div class="mut" id="followInfo">Switches to the market and timeframe of the last TradingView alert or Feed candle.</div></div>
+    <div class="small" style="margin-top:10px"><label><input type="checkbox" id="auto" checked> Auto-scan after each candle close</label></div>
+    <h2 style="margin-top:14px">Minimum risk : reward</h2>
+    <div class="small mut">Only show (and send to Telegram) setups whose reward is at least this many times the risk.</div>
     <div class="actions" style="margin-top:10px"><span class="small mut">At least 1 :</span><input type="number" id="minRR" min="1.5" max="10" step="0.5" value="1.5"><span class="small mut" id="rrMsg"></span></div>
+    <h2 style="margin-top:14px">Paper trade risk</h2>
+    <div class="actions"><span class="small mut">Risk $ per trade</span><input type="number" id="riskDefault" min="1" value="100"></div>
+    <div class="small mut" id="setMsg" style="margin-top:10px"></div>
   </section>
   <section class="panel" id="pNotify" data-title="Notifications" hidden>
     <div class="small mut">ScreenTrader can message you on Telegram after each candle close when a signal prints, or when a setup with a proven backtest edge appears.</div>
@@ -123,19 +136,8 @@
   <div id="banner"></div>
 
   <section class="card">
-    <details class="dd"><summary><span>Futures<span class="cnt" id="cntFut"></span></span></summary>
-      <div class="body"><div class="chips" id="fut"></div><div class="small"><a href="#" data-all="futures" style="color:var(--acc)">all/none</a></div></div></details>
-    <details class="dd"><summary><span>Forex<span class="cnt" id="cntFx"></span></span></summary>
-      <div class="body"><div class="chips" id="fx"></div><div class="small"><a href="#" data-all="forex" style="color:var(--acc)">all/none</a></div></div></details>
-    <details class="dd"><summary><span>Timeframes<span class="cnt" id="cntTf"></span></span></summary>
-      <div class="body"><div class="chips" id="tfs"></div><div class="small"><a href="#" data-all="tfs" style="color:var(--acc)">all/none</a></div></div></details>
     <button class="main" id="scanBtn">Scan now</button>
-    <div class="small" style="margin-top:10px"><label><input type="checkbox" id="follow" checked> Follow my TradingView chart</label>
-      <div class="mut" id="followInfo">Switches to the market and timeframe of the last TradingView alert or Feed candle.</div></div>
-    <div class="row small mut" style="margin-top:8px">
-      <label><input type="checkbox" id="auto" checked> Auto-scan after each candle close</label>
-      <span id="scanInfo"></span>
-    </div>
+    <div class="row small mut" style="margin-top:8px"><span></span><span id="scanInfo"></span></div>
     <div class="small mut" id="nextScan" style="margin-top:2px"></div>
     <div id="errors" class="err"></div>
   </section>
@@ -191,19 +193,19 @@ function renderPickers() {
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-m],[data-t],[data-all],[data-pick],[data-take],[data-del],[data-addchart]');
   if (!el) return;
-  if (el.dataset.m) { toggle(selMarkets, el.dataset.m); store.set('markets2', [...selMarkets]); renderPickers(); }
-  else if (el.dataset.t) { toggle(selTfs, el.dataset.t); store.set('tfs3', [...selTfs]); renderPickers(); rescheduleAuto(); }
+  if (el.dataset.m) { toggle(selMarkets, el.dataset.m); store.set('markets2', [...selMarkets]); renderPickers(); syncSettings(); }
+  else if (el.dataset.t) { toggle(selTfs, el.dataset.t); store.set('tfs3', [...selTfs]); renderPickers(); rescheduleAuto(); syncSettings(); }
   else if (el.dataset.all) {
     e.preventDefault();
     if (el.dataset.all === 'tfs') {
       const allOn = cfg.timeframes.every((t) => selTfs.has(t));
       cfg.timeframes.forEach((t) => (allOn ? selTfs.delete(t) : selTfs.add(t)));
-      store.set('tfs3', [...selTfs]); renderPickers(); rescheduleAuto(); return;
+      store.set('tfs3', [...selTfs]); renderPickers(); rescheduleAuto(); syncSettings(); return;
     }
     const ms = cfg.markets.filter((m) => m.type === el.dataset.all).map((m) => m.symbol);
     const allOn = ms.every((s) => selMarkets.has(s));
     ms.forEach((s) => (allOn ? selMarkets.delete(s) : selMarkets.add(s)));
-    store.set('markets2', [...selMarkets]); renderPickers();
+    store.set('markets2', [...selMarkets]); renderPickers(); syncSettings();
   }
   else if (el.dataset.pick) { selId = el.dataset.pick; renderBest(); window.scrollTo({ top: $('bestCard').offsetTop - 10, behavior: 'smooth' }); }
   else if (el.dataset.take) takeTrade(el.dataset.take);
@@ -368,15 +370,25 @@ async function loadFeed() {
     $('feedList').innerHTML = f.slice(0, 12).map((x) => `<div>${esc(x.symbol)} ${esc(x.tf)} · ${x.bars} candles · last ${time(x.lastBar)}</div>`).join('');
   } catch {}
 }
-$('minRR').value = store.get('minRR', 1.5);
-const pushRR = async () => {
+// Saved trade settings: kept in this browser and on the server (the server uses markets/timeframes for Telegram alerts).
+let syncT = null;
+function syncSettings() {
+  clearTimeout(syncT);
+  syncT = setTimeout(async () => {
+    try {
+      await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        minRR: store.get('minRR', 1.5), markets: store.get('markets2', cfg.markets.map((m) => m.symbol)), tfs: store.get('tfs3', cfg.timeframes),
+        risk: store.get('risk', 100), follow: store.get('follow2', true), auto: store.get('auto2', true) }) });
+      $('setMsg').textContent = 'Saved ' + time(Date.now());
+    } catch (e) { $('setMsg').textContent = 'Could not save: ' + e.message; }
+  }, 400);
+}
+$('minRR').onchange = () => {
   const v = Math.min(10, Math.max(1.5, Number($('minRR').value) || 1.5));
-  $('minRR').value = v; store.set('minRR', v);
-  try { await api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minRR: v }) }); $('rrMsg').textContent = 'Saved'; if (!$('scanBtn').disabled) runScan(false); }
-  catch (e) { $('rrMsg').textContent = e.message; }
+  $('minRR').value = v; store.set('minRR', v); syncSettings();
+  setTimeout(() => { if (!$('scanBtn').disabled) runScan(false); }, 900);
 };
-$('minRR').onchange = pushRR;
-if (Number(store.get('minRR', 1.5)) !== 1.5) pushRR(); else api('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ minRR: 1.5 }) }).catch(() => {});
+$('riskDefault').onchange = () => { const v = Math.max(1, Number($('riskDefault').value) || 100); $('riskDefault').value = v; store.set('risk', v); syncSettings(); };
 $('tvLayout').value = store.get('tvlayout', '') || '';
 $('tvLayout').onchange = (e) => store.set('tvlayout', e.target.value.trim());
 $('copyBox').onclick = async () => {
@@ -405,6 +417,16 @@ async function checkFollow() {
 }
 (async function init() {
   cfg = await api('/api/config');
+  // Restore saved settings from the server when it has them; otherwise this browser's saved copy is sent up below.
+  let srv = null; try { srv = await api('/api/settings'); } catch {}
+  if (srv?.saved) {
+    store.set('minRR', srv.minRR);
+    if (Array.isArray(srv.markets)) store.set('markets2', srv.markets);
+    if (Array.isArray(srv.tfs)) store.set('tfs3', srv.tfs);
+    if (srv.risk) store.set('risk', srv.risk);
+    store.set('follow2', !!srv.follow); store.set('auto2', !!srv.auto);
+  }
+  $('minRR').value = store.get('minRR', 1.5); $('riskDefault').value = store.get('risk', 100);
   const validM = new Set(cfg.markets.map((m) => m.symbol));
   selMarkets = new Set(store.get('markets2', cfg.markets.map((m) => m.symbol)).filter((x) => validM.has(x)));
   selTfs = new Set(store.get('tfs3', cfg.timeframes).filter((x) => cfg.timeframes.includes(x)));
@@ -416,7 +438,7 @@ async function checkFollow() {
   renderPickers(); loadPaper(); loadAlerts(); loadFeed();
   $('scanBtn').onclick = () => runScan(true);
   $('follow').checked = store.get('follow2', true);
-  $('follow').onchange = (e) => { store.set('follow2', e.target.checked); followAt = 0; if (e.target.checked) checkFollow(); else $('followInfo').textContent = 'Off. Switches to the market and timeframe of the last TradingView alert or Feed candle when on.'; };
+  $('follow').onchange = (e) => { store.set('follow2', e.target.checked); syncSettings(); followAt = 0; if (e.target.checked) checkFollow(); else $('followInfo').textContent = 'Off. Switches to the market and timeframe of the last TradingView alert or Feed candle when on.'; };
   $('auto').checked = store.get('auto2', true);
   const TF_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 };
   // Scan 10s after the next candle close of any selected timeframe, and again 60s later in case a feed candle or data lands late.
@@ -436,7 +458,7 @@ async function checkFollow() {
     }, Math.max(1000, nextScanAt - Date.now()));
   };
   rescheduleAuto = () => setAuto($('auto').checked);
-  $('auto').onchange = (e) => { store.set('auto2', e.target.checked); setAuto(e.target.checked); };
+  $('auto').onchange = (e) => { store.set('auto2', e.target.checked); syncSettings(); setAuto(e.target.checked); };
   setAuto($('auto').checked);
   const showPanel = (id) => {
     document.querySelectorAll('#drawer .panel').forEach((p) => { p.hidden = p.id !== id; });
@@ -462,6 +484,7 @@ async function checkFollow() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false); });
   if ($('follow').checked) checkFollow(); else $('followInfo').textContent = 'Off. Switches to the market and timeframe of the last TradingView alert or Feed candle when on.';
   setInterval(checkFollow, 10000);
+  if (!srv?.saved) syncSettings();
   runScan(false);
 })();
 </script>

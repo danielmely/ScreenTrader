@@ -46,19 +46,32 @@ app.get('/api/config', (_req, res) => {
   });
 });
 
-// User settings (minimum reward-to-risk). The app re-sends its saved value on load, so a redeploy that wipes the file does not lose it.
-const settings = { minRR: 1.5, ...load('settings.json', {}) };
+// Saved trade settings. The app re-sends its saved copy on load when the server has none (a redeploy can wipe the file).
+// markets / tfs limit the background scan that feeds Telegram, so alerts follow what you picked in the app.
+const stored = load('settings.json', null);
+const settings = { minRR: 1.5, markets: null, tfs: null, risk: 100, follow: true, auto: true, ...(stored || {}) };
+const knownSyms = new Set(MARKETS.map((m) => m.symbol)), knownTfs = new Set(Object.keys(TIMEFRAMES));
 const applyRR = (r) => {
   const setups = r.setups.filter((x) => x.rr >= settings.minRR);
   return { ...r, setups, best: setups[0] || null, hiddenRR: r.setups.length - setups.length };
 };
-app.get('/api/settings', (_req, res) => res.json(settings));
+app.get('/api/settings', (_req, res) => { const { __touched, ...out } = settings; res.json({ ...out, saved: !!stored || __touched === true }); });
 app.post('/api/settings', (req, res) => {
-  const v = Number(req.body?.minRR);
-  if (!Number.isFinite(v) || v < 1 || v > 10) return res.status(400).json({ error: 'minRR must be between 1 and 10' });
-  settings.minRR = Math.round(v * 10) / 10;
-  save('settings.json', settings);
-  res.json(settings);
+  const b = req.body || {};
+  if ('minRR' in b) {
+    const v = Number(b.minRR);
+    if (!Number.isFinite(v) || v < 1 || v > 10) return res.status(400).json({ error: 'minRR must be between 1 and 10' });
+    settings.minRR = Math.round(v * 10) / 10;
+  }
+  if (Array.isArray(b.markets)) settings.markets = b.markets.filter((x) => knownSyms.has(x));
+  if (Array.isArray(b.tfs)) settings.tfs = b.tfs.filter((x) => knownTfs.has(x));
+  if ('risk' in b && Number(b.risk) > 0) settings.risk = Math.min(1e7, Number(b.risk));
+  if ('follow' in b) settings.follow = !!b.follow;
+  if ('auto' in b) settings.auto = !!b.auto;
+  settings.__touched = true;
+  const { __touched, ...toSave } = settings;
+  save('settings.json', toSave);
+  res.json({ ...toSave, saved: true });
 });
 
 app.get('/api/scan', async (req, res) => {
@@ -118,7 +131,9 @@ app.delete('/api/paper/:id', (req, res) => {
 const notified = new Set(load('tg-sent.json', []));
 async function backgroundScan() {
   try {
-    const r0 = await scan([], [], { force: true });
+    // Only scan what the user selected in the app (an empty selection means nothing to alert on).
+    if ((settings.markets && !settings.markets.length) || (settings.tfs && !settings.tfs.length)) return;
+    const r0 = await scan(settings.markets || [], settings.tfs || [], { force: true });
     lastScan = r0;
     const r = applyRR(r0);
     const minEv = Number(process.env.NOTIFY_MIN_EV || 0.05);
