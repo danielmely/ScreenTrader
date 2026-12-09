@@ -141,12 +141,22 @@ ok('TradingView mapping');
 {
   const { getFollow } = await import('../src/follow.js');
   const { addAlert } = await import('../src/tv.js');
-  addAlert({ symbol: 'CME_MINI_DL:MNQ1!', tf: '1', side: 'short', price: 1 });
+  await addAlert({ symbol: 'CME_MINI_DL:MNQ1!', tf: '1', side: 'short', price: 1 });
   const f = getFollow();
   assert.equal(f.symbol, 'NQ=F');
   assert.equal(f.tf, '1m');
-  addAlert({ symbol: 'FX:EURUSD', tf: '60', side: 'long', price: 1 });
+  await addAlert({ symbol: 'FX:EURUSD', tf: '60', side: 'long', price: 1 });
   assert.deepEqual([getFollow().symbol, getFollow().tf], ['EURUSD=X', '1h']);
+  // auto side: from price vs the alert candle's open; fade flips it; explicit side wins; fallback uses last candle
+  const A = (o) => addAlert({ symbol: 'CME_MINI:ES1!', tf: '15', ...o });
+  assert.deepEqual([(await A({ side: 'auto', open: 100, price: 105 })).side, (await A({ side: 'auto', open: 100, price: 105 })).sideSource], ['long', 'auto']);
+  assert.equal((await A({ side: 'auto', open: 100, price: 95 })).side, 'short');
+  assert.equal((await A({ side: 'auto', open: 100, price: 105, mode: 'fade' })).side, 'short');
+  assert.equal((await A({ side: 'short', open: 100, price: 105 })).side, 'short');
+  assert.equal((await A({ side: 'short', open: 100, price: 105 })).sideSource, 'alert');
+  assert.equal((await A({ price: 1e9 })).side, 'long'); // no side, no open: compares to the last candle close
+  assert.equal((await A({ price: 1 })).side, 'short');
+  assert.equal((await A({ side: 'auto' })).side, null); // nothing to infer from
   const r1 = await scan(['NQ=F'], ['1m']);
   assert.equal(r1.errors.length, 0, JSON.stringify(r1.errors));
   ok('follow TradingView chart + 1m scan');

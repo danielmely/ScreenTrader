@@ -55,7 +55,7 @@ app.get('/api/scan', async (req, res) => {
 });
 
 // TradingView alerts -> webhook. Use a JSON body with a "secret" field, because TradingView cannot set headers.
-app.post('/webhook/tradingview', (req, res) => {
+app.post('/webhook/tradingview', async (req, res) => {
   if (!WEBHOOK_SECRET) return res.status(503).json({ error: 'Set WEBHOOK_SECRET on the server first' });
   let body = req.body;
   if (typeof body === 'string') {
@@ -68,8 +68,8 @@ app.post('/webhook/tradingview', (req, res) => {
     const r = addBar(body);
     return res.status(r.ok ? 200 : 422).json(r);
   }
-  const alert = addAlert(body);
-  res.json({ ok: true, matched: !!alert.symbol, side: alert.side });
+  const alert = await addAlert(body);
+  res.json({ ok: true, matched: !!alert.symbol, side: alert.side, sideSource: alert.sideSource });
 });
 
 app.get('/api/alerts', (_req, res) => res.json(listAlerts()));

@@ -96,8 +96,8 @@
     <h2>Connect TradingView</h2>
     <div class="small mut">TradingView has no login API, so it connects through alerts. In TradingView, create an alert on any chart or indicator, turn on <b>Webhook URL</b>, and paste this URL:</div>
     <code id="hookUrl" style="margin-top:8px"></code>
-    <div class="small mut" style="margin-top:8px">Alert message (replace the secret with the WEBHOOK_SECRET you set on the server, use "short" for sell alerts):</div>
-    <pre>{"secret":"YOUR_WEBHOOK_SECRET","symbol":"{{ticker}}","tf":"{{interval}}","side":"long","price":{{close}},"note":"my indicator"}</pre>
+    <div class="small mut" style="margin-top:8px">Alert message (replace the secret with your WEBHOOK_SECRET). "auto" lets ScreenTrader pick long or short from the direction price was moving when the alert fired. Use "long" or "short" to force it, or add "mode":"fade" to flip auto for reversal levels:</div>
+    <pre>{"secret":"YOUR_WEBHOOK_SECRET","symbol":"{{ticker}}","tf":"{{interval}}","side":"auto","open":{{open}},"price":{{close}},"note":"my level"}</pre>
     <div class="small mut">When an alert agrees with a scanner setup on the same market and direction (within 90 minutes), that setup gets extra confluence. Webhooks need a paid TradingView plan.</div>
     <div id="hookWarn" class="err" style="margin-top:6px"></div>
     <h2 style="margin-top:14px">Feed your TradingView charts</h2>
@@ -290,7 +290,7 @@ async function loadAlerts() {
   try {
     const a = await api('/api/alerts');
     if (!a.length) return;
-    $('alerts').innerHTML = a.slice(0, 8).map((x) => `<div>${time(x.at)} · ${esc(x.rawSymbol)} ${x.side ? `<span class="badge ${x.side}">${x.side}</span>` : ''} ${x.symbol ? '' : '<span class="err">(market not recognized)</span>'} <span class="mut">${esc(x.note)}</span></div>`).join('');
+    $('alerts').innerHTML = a.slice(0, 8).map((x) => `<div>${time(x.at)} · ${esc(x.rawSymbol)} ${x.side ? `<span class="badge ${x.side}">${x.side}${x.sideSource === 'auto' ? ' (auto)' : ''}</span>` : ''} ${x.symbol ? '' : '<span class="err">(market not recognized)</span>'} <span class="mut">${esc(x.note)}</span></div>`).join('');
   } catch {}
 }
 
