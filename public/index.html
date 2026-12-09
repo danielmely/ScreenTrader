@@ -94,6 +94,8 @@
     <div class="actions"><button class="sm" id="copyPine">Copy Pine script</button><a class="small" style="color:var(--acc)" href="/ScreenTraderFeed.pine" target="_blank">View</a><span class="small mut" id="copyMsg"></span></div>
     <h2 style="margin-top:14px">Trade Box indicator</h2>
     <div class="small mut">For the Add to Chart button: add this indicator once, then paste each trade code into its Trade code setting. Save it to your TradingView scripts so it is also available in the phone app.</div>
+    <div class="small mut" style="margin-top:8px">Your chart link (so Add to Chart opens your own saved chart with your indicators and live data, not the public delayed one). In TradingView tap Share on your chart layout and copy the link, it looks like tradingview.com/chart/AbC123xy/.</div>
+    <input type="url" id="tvLayout" placeholder="https://www.tradingview.com/chart/AbC123xy/" style="width:100%;margin:6px 0">
     <div class="actions"><button class="sm" id="copyBox">Copy Trade Box script</button><a class="small" style="color:var(--acc)" href="/ScreenTraderBox.pine" target="_blank">View</a></div>
     <div id="feedList" class="small mut" style="margin-top:8px">No charts feeding yet.</div>
     <h2 style="margin-top:14px">Recent alerts</h2>
@@ -315,7 +317,8 @@ async function addToChart(id) {
   const s = scanData?.setups.find((x) => x.id === id); if (!s) return;
   const TF_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 }[s.tf];
   const code = ['ST1', s.dir, s.entry, s.stop, s.target, s.trigger, Math.round(s.signal.opensAt / 1000), Math.round(s.signal.closesAt / 1000), TF_SEC].join('|');
-  const url = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(s.tv) + '&interval=' + encodeURIComponent(s.tvInterval);
+  const own = (store.get('tvlayout', '') || '').match(/^https:\/\/(?:[a-z]{2,3}\.)?tradingview\.com\/chart\/[A-Za-z0-9]+\//i);
+  const url = (own ? own[0] : 'https://www.tradingview.com/chart/') + '?symbol=' + encodeURIComponent(s.tv) + '&interval=' + encodeURIComponent(s.tvInterval);
   let copied = true;
   try { await navigator.clipboard.writeText(code); } catch { copied = false; }
   $('addMsg').innerHTML = (copied ? 'Trade code copied. ' : `Copy this code: <b>${esc(code)}</b> `) + 'In TradingView, open the ScreenTrader Trade Box settings and paste it into Trade code.';
@@ -359,6 +362,8 @@ async function loadFeed() {
     $('feedList').innerHTML = f.slice(0, 12).map((x) => `<div>${esc(x.symbol)} ${esc(x.tf)} · ${x.bars} candles · last ${time(x.lastBar)}</div>`).join('');
   } catch {}
 }
+$('tvLayout').value = store.get('tvlayout', '') || '';
+$('tvLayout').onchange = (e) => store.set('tvlayout', e.target.value.trim());
 $('copyBox').onclick = async () => {
   try { const t = await (await fetch('/ScreenTraderBox.pine')).text(); await navigator.clipboard.writeText(t); $('copyMsg').textContent = 'Trade Box script copied. Paste it in the Pine Editor.'; }
   catch { $('copyMsg').textContent = 'Could not copy, use View.'; }
