@@ -59,6 +59,8 @@
   input[type=number] { width:90px; background:#0f151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px; font-size:14px; }
   .actions { display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
   .win { color:var(--up); } .loss { color:var(--dn); }
+  .info { display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border:1px solid var(--mut); border-radius:50%; color:var(--mut); font-size:11px; font-weight:700; font-style:normal; margin-left:6px; cursor:pointer; vertical-align:middle; user-select:none; }
+  .infotext { background:#0f151c; border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:6px 0; font-size:12px; color:var(--mut); }
   .hbar { display:flex; align-items:center; gap:10px; }
   .menubtn { background:#0f151c; color:var(--txt); border:1px solid var(--line); border-radius:10px; width:38px; height:34px; font-size:20px; line-height:1; padding:0; }
   details.dd { border:1px solid var(--line); border-radius:12px; background:#0f151c; margin:8px 0; }
@@ -116,18 +118,15 @@
   <section class="panel" id="pPaper" data-title="Paper Trades" hidden>
     <div id="pbAcct" class="acct"></div>
     <div class="actions" style="margin:8px 0"><label class="small">Starting balance $ <input type="number" id="pbStart" min="100" step="100" style="width:100px"></label></div>
-    <div class="small mut">A fake account fed only by the data from your feed. Every confirmed signal that passes your rules is traded automatically, and the ones skipped are listed with the reason. A simulated bot that follows the same rules as the auto-trader (confirmed signals only, fresh within 2 minutes, your risk per trade, max contracts, trades per day, daily loss, one position at a time) and takes every signal that passes. No real orders. Results use real candles; if a candle touches both stop and target the stop counts first.</div>
-    <div class="actions" style="margin-top:10px"><label class="small"><input type="checkbox" id="pbOn"> Bot on</label>
-      <span class="small mut">Fees and slippage are in Trade settings.</span></div>
+    <div class="actions" style="margin-top:10px"><label class="small"><input type="checkbox" id="pbOn"> Bot on</label><i class="info" data-i="iBot">i</i></div>
+    <div class="infotext" id="iBot" hidden>A fake account fed only by your feed data. It takes every confirmed signal that passes your rules (fresh within 2 minutes, your risk per trade, max contracts, trades per day, daily loss, one position at a time) and lists skipped signals with the reason. No real orders. If a candle touches both stop and target, the stop counts first. Fees and slippage are in Trade Settings. Signals only appear when live candles arrive from your TradingView Feed indicator.</div>
     <div id="pbStats" class="small" style="margin:12px 0"></div>
     <div id="pbList" class="small"></div>
     <div class="actions" style="margin-top:10px"><button class="sm" id="pbReset" style="color:#ff6b6b">Reset results</button></div>
-    <h2 style="margin-top:16px">Backtest</h2>
-    <div class="small mut">Replays recent history through the same rules, using the markets and timeframes selected in Trade settings and your risk, minimum reward:risk, limits, fees and slippage.</div>
+    <h2 style="margin-top:16px">Backtest<i class="info" data-i="iBt">i</i></h2>
+    <div class="infotext" id="iBt" hidden>Replays recent history through the same rules, using the markets and timeframes selected in Trade Settings plus your risk, minimum reward:risk, limits, fees and slippage. Limits come from the Auto-Trade panel.</div>
     <div class="actions" style="margin-top:10px"><select id="btDays"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="60">Last 60 days</option></select><button class="sm" id="btRun">Run backtest</button></div>
     <div id="btOut" class="small" style="margin-top:10px"></div>
-
-    <div class="small mut" style="margin-top:10px">Limits come from the Auto-trade panel (max contracts, trades per day, daily loss). Trades only appear when a fresh confirmed signal prints, which needs live candles from your TradingView Feed indicator; delayed free data is too old to qualify, exactly as for the live bot.</div>
     <h2 style="margin-top:18px">Trades you took</h2>
     <div id="paper" class="small mut">Nothing yet. Take a confirmed signal to start.</div>
   </section>
@@ -601,6 +600,7 @@ async function checkFollow() {
     if (id === 'pNotify') $('tgStatus').textContent = cfg.telegram ? 'Telegram is on. Alerts will send to your bot chat.' : 'Telegram is not set up yet.';
   };
   const menu = (open) => { if (open) showPanel(null); $('drawer').classList.toggle('open', open); $('backdrop').classList.toggle('open', open); $('drawer').setAttribute('aria-hidden', String(!open)); document.body.style.overflow = open ? 'hidden' : ''; };
+  document.addEventListener('click', (e) => { const t = e.target.closest && e.target.closest('.info'); if (t) { const x = $(t.dataset.i); if (x) x.hidden = !x.hidden; } });
   document.querySelectorAll('.mitem').forEach((b) => { b.onclick = () => showPanel(b.dataset.panel); });
   $('backMenu').onclick = () => showPanel(null);
   const tgCall = async (btn, path, opts, fmtOk) => {
