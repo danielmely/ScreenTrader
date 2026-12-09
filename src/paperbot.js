@@ -5,12 +5,12 @@ import { CONTRACTS } from './broker.js';
 import { brokerConfig } from './autotrade.js';
 import { load, save } from './store.js';
 
-const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: true, leverage: {}, trades: [] });
+const st = load('paperbot.json', { enabled: true, commission: 1.0, slipTicks: 1, startBalance: 10000, minOne: false, leverage: {}, trades: [] });
 const persist = () => save('paperbot.json', st);
 const MAX_HOURS = 12; // a trade still open after this long is closed at the latest price
 const today = (ms = Date.now()) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne !== false, leverage: st.leverage || {} }; }
+export function paperBotConfig() { return { enabled: st.enabled, commission: st.commission, slipTicks: st.slipTicks, startBalance: st.startBalance ?? 10000, minOne: st.minOne === true, leverage: st.leverage || {} }; }
 export function setPaperBotConfig(b) {
   if ('enabled' in b) st.enabled = !!b.enabled;
   const c = Number(b.commission); if (Number.isFinite(c) && c >= 0 && c <= 50) st.commission = c;
@@ -68,13 +68,13 @@ export async function paperBotTick(setups, riskUsd, now = Date.now()) {
     const fill = s.dir === 'long' ? s.entry + slip : s.entry - slip;
     const riskPts = Math.abs(fill - s.stop), rewardPts = Math.abs(s.target - fill);
     const beyond = s.dir === 'long' ? !(s.stop < fill && fill < s.target) : !(s.target < fill && fill < s.stop);
-    let qty = Math.min(cfg.maxContracts, Math.max(st.minOne !== false ? 1 : 0, Math.floor(riskUsd / (riskPts * spec.pointValue))));
+    let qty = Math.min(cfg.maxContracts, Math.max(st.minOne === true ? 1 : 0, Math.floor(riskUsd / (riskPts * spec.pointValue))));
     if (beyond || !(riskPts > 0)) { log('price already past the stop or target'); continue; }
     const closedNet = st.trades.filter((t) => ['win', 'loss', 'timeout'].includes(t.status)).reduce((a, t) => a + t.pnl, 0);
     const levMax = leverageMax(st.leverage?.[s.symbol], (st.startBalance ?? 10000) + closedNet, fill, spec.pointValue);
     if (levMax < 1) { log(`leverage cap ${st.leverage[s.symbol]}x too low for one contract`); continue; }
     qty = Math.min(qty, levMax);
-    if (qty < 1) { log(`one contract would risk more than $${riskUsd}`); continue; }
+    if (qty < 1) { log(`stop is ${riskPts.toFixed(2)} pts; $${riskUsd} risk allows at most ${(riskUsd / spec.pointValue).toFixed(2)} pts with one contract`); continue; }
     st.trades.unshift({ id: s.id, symbol: s.symbol, name: s.name, tf: s.tf, dir: s.dir, label: s.label, qty, fill, stop: s.stop, target: s.target, rr: rewardPts / riskPts, openedAt: Math.ceil(s.signal.closesAt / 1000), takenAt: now, status: 'open', pnl: null, r: null });
     st.trades = st.trades.slice(0, 500);
     persist();

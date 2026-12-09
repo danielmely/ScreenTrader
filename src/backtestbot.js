@@ -56,7 +56,7 @@ export async function runBacktest({ markets, tfs, days = 30, riskUsd = 100, minR
     const levMax = leverageMax(leverage[e.symbol], startBalance + trades.reduce((a, t) => a + t.pnl, 0), fill, spec.pointValue);
     if (levMax < 1) { skip('leverage cap too low for one contract'); continue; }
     qty = Math.min(qty, levMax);
-    if (qty < 1) { skip('one contract risks more than your risk per trade'); continue; }
+    if (qty < 1) { skip(`stop too wide: one contract risks more than $${riskUsd}`); continue; }
     let exit = null, status = null, closedAt = null;
     for (let j = e.i + 1; j < e.c.length; j++) {
       const b = e.c[j];
