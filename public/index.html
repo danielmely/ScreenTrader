@@ -30,6 +30,7 @@
   .scanning { text-align:center; color:var(--mut); font-size:14px; margin-top:14px; min-height:20px; visibility:hidden; }
   .scanning.on { visibility:visible; }
   .scanning .dots { display:inline-block; width:1.6em; text-align:left; }
+  a.btnlink { display:inline-block; text-decoration:none; background:#0f151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; }
   button.sm { background:#0f151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; }
   .banner { background:#3a2a05; border:1px solid var(--warn); color:var(--warn); border-radius:10px; padding:8px 12px; font-size:13px; margin:10px 0; }
   .err { color:var(--dn); font-size:12px; }
@@ -305,7 +306,7 @@ function renderBest() {
     ${oddsBlock(s)}
     <h2 style="margin-top:14px">Why</h2>
     <ul>${s.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
-    <div class="actions"><button class="sm" data-addchart="${esc(s.id)}">Add to Chart</button><span class="small mut" id="addMsg"></span></div>
+    <div class="actions"><a class="sm btnlink" data-addchart="${esc(s.id)}" href="${esc(tvChartUrl(s))}" target="_blank" rel="noopener">Add to Chart</a><span class="small mut" id="addMsg"></span></div>
     <div class="actions">
       ${done ? `<span class="small mut">Risk $</span><input type="number" id="risk" value="${store.get('risk', 100)}" min="1"><button class="sm" data-take="${esc(s.id)}">Take paper trade</button>` : '<span class="small mut">Paper trade unlocks when the signal candle prints.</span>'}
     </div>`;
@@ -346,16 +347,22 @@ function tickCountdown() {
 setInterval(tickCountdown, 1000);
 
 // TradingView cannot be driven from outside, so this copies a trade code for the ScreenTrader Trade Box indicator and opens the chart.
-async function addToChart(id) {
-  const s = scanData?.setups.find((x) => x.id === id); if (!s) return;
-  const TF_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 }[s.tf];
-  const code = ['ST1', s.dir, s.entry, s.stop, s.target, s.trigger, Math.round(s.signal.opensAt / 1000), Math.round(s.signal.closesAt / 1000), TF_SEC].join('|');
+function tvChartUrl(s) {
   const own = (store.get('tvlayout', '') || '').match(/^https:\/\/(?:[a-z]{2,3}\.)?tradingview\.com\/chart\/[A-Za-z0-9]+\//i);
-  const url = (own ? own[0] : 'https://www.tradingview.com/chart/') + '?symbol=' + encodeURIComponent(s.tv) + '&interval=' + encodeURIComponent(s.tvInterval);
-  let copied = true;
-  try { await navigator.clipboard.writeText(code); } catch { copied = false; }
-  $('addMsg').innerHTML = (copied ? 'Trade code copied. ' : `Copy this code: <b>${esc(code)}</b> `) + 'In TradingView, open the ScreenTrader Trade Box settings and paste it into Trade code.';
-  window.open(url, '_blank');
+  return (own ? own[0] : 'https://www.tradingview.com/chart/') + '?symbol=' + encodeURIComponent(s.tv) + '&interval=' + encodeURIComponent(s.tvInterval);
+}
+function tradeCode(s) {
+  const TF_SEC = { '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 }[s.tf];
+  return ['ST1', s.dir, s.entry, s.stop, s.target, s.trigger, Math.round(s.signal.opensAt / 1000), Math.round(s.signal.closesAt / 1000), TF_SEC].join('|');
+}
+// The button is a real link, so tapping it hands the TradingView address to iOS directly (which can open the TradingView app).
+// The click only copies the trade code, and does not cancel the link.
+function addToChart(id) {
+  const s = scanData?.setups.find((x) => x.id === id); if (!s) return;
+  const code = tradeCode(s);
+  $('addMsg').innerHTML = 'Trade code copied. In TradingView, open the ScreenTrader Trade Box settings and paste it into Trade code.';
+  try { navigator.clipboard.writeText(code).catch(() => { $('addMsg').innerHTML = `Copy this code: <b>${esc(code)}</b>`; }); }
+  catch { $('addMsg').innerHTML = `Copy this code: <b>${esc(code)}</b>`; }
 }
 
 async function takeTrade(id) {
