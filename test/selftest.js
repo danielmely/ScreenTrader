@@ -144,6 +144,18 @@ assert.equal(lagStatus(15 * 60, 900).stale, false); // 15m chart tolerates it
 assert.equal(lagStatus(10 * 3600, 300).kind, 'closed');
 ok('lag classification');
 
+// 7c) Webhook body parsing
+{
+  const { parseWebhookBody, redact } = await import('../src/parse.js');
+  assert.equal(parseWebhookBody('{"a":1}').ok, true);
+  const r = parseWebhookBody('{"secret":"x","adx":.5,"diMinus":-.25,"t":26575.,"v":NaN}');
+  assert.equal(r.ok, true); assert.equal(r.repaired, true);
+  assert.deepEqual([r.body.adx, r.body.diMinus, r.body.t, r.body.v], [0.5, -0.25, 26575, null]);
+  assert.equal(parseWebhookBody('hello').ok, false);
+  assert.equal(redact('{"secret":"abc123","x":1}'), '{"secret":"***","x":1}');
+  ok('webhook parsing');
+}
+
 // 8) Follow the TradingView chart that last reported
 {
   const { getFollow } = await import('../src/follow.js');

@@ -8,6 +8,7 @@ import { scan } from './src/scanner.js';
 import { addAlert, listAlerts } from './src/tv.js';
 import { addBar, feedStatus } from './src/feed.js';
 import { getFollow } from './src/follow.js';
+import { parseWebhookBody, redact } from './src/parse.js';
 import { take, resolveAll, remove } from './src/paper.js';
 import { sendTelegram, telegramEnabled, formatSetup } from './src/telegram.js';
 
@@ -57,13 +58,13 @@ app.get('/api/scan', async (req, res) => {
 // TradingView alerts -> webhook. Use a JSON body with a "secret" field, because TradingView cannot set headers.
 app.post('/webhook/tradingview', async (req, res) => {
   if (!WEBHOOK_SECRET) return res.status(503).json({ error: 'Set WEBHOOK_SECRET on the server first' });
-  let body = req.body;
-  if (typeof body === 'string') {
-    try { body = JSON.parse(body); } catch { body = { note: body }; }
+  const parsed = parseWebhookBody(req.body);
+  const body = parsed.body && typeof parsed.body === 'object' ? parsed.body : {};
+  const given = String(body.secret ?? req.query.secret ?? req.get('x-webhook-secret') ?? '').trim();
+  if (!safeEqual(given, WEBHOOK_SECRET)) {
+    console.warn(`webhook 401: json=${parsed.ok} repaired=${parsed.repaired} secretLen=${given.length} expectedLen=${WEBHOOK_SECRET.length} body=${redact(req.body)}`);
+    return res.status(401).json({ error: 'Bad secret' });
   }
-  body = body && typeof body === 'object' ? body : {};
-  const given = body.secret ?? req.query.secret ?? req.get('x-webhook-secret') ?? '';
-  if (!safeEqual(given, WEBHOOK_SECRET)) return res.status(401).json({ error: 'Bad secret' });
   if (body.type === 'bar') {
     const r = addBar(body);
     return res.status(r.ok ? 200 : 422).json(r);
