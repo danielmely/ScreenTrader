@@ -5,6 +5,8 @@ export function parseWebhookBody(raw) {
   const text = String(raw ?? '');
   try { return { body: JSON.parse(text), ok: true, repaired: false }; } catch { /* try repair */ }
   const fixed = text
+    // Continuous futures: syminfo.tickerid comes out as ={"settlement-as-close":true,"symbol":"CME_MINI:MNQ1!"} (quotes inside a string)
+    .replace(/"symbol"\s*:\s*"=\{[^}]*?"symbol"\s*:\s*"([^"]+)"[^}]*\}"/, '"symbol":"$1"')
     .replace(/(:\s*-?)\.(\d)/g, '$10.$2')
     .replace(/(\d)\.(?=\s*[,}])/g, '$1')
     .replace(/:\s*-?(NaN|Infinity)/g, ':null');

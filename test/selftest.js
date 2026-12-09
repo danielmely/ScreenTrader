@@ -151,6 +151,10 @@ ok('lag classification');
   const r = parseWebhookBody('{"secret":"x","adx":.5,"diMinus":-.25,"t":26575.,"v":NaN}');
   assert.equal(r.ok, true); assert.equal(r.repaired, true);
   assert.deepEqual([r.body.adx, r.body.diMinus, r.body.t, r.body.v], [0.5, -0.25, 26575, null]);
+  // Real payload TradingView sent for a continuous futures chart
+  const real = '{"secret":"abc","type":"bar","symbol":"={"settlement-as-close":true,"symbol":"CME_MINI:MNQ1!"}","tf":"5","t":1796779800,"o":26562.25,"h":26598.75,"l":26541.75,"c":26592.25,"v":10912,"ema20":26607.0337107,"adx":26.26506522,"diPlus":12.02,"diMinus":22.82}';
+  const rr = parseWebhookBody(real);
+  assert.equal(rr.ok, true); assert.equal(rr.body.symbol, 'CME_MINI:MNQ1!'); assert.equal(rr.body.secret, 'abc'); assert.equal(rr.body.c, 26592.25);
   assert.equal(parseWebhookBody('hello').ok, false);
   assert.equal(redact('{"secret":"abc123","x":1}'), '{"secret":"***","x":1}');
   ok('webhook parsing');

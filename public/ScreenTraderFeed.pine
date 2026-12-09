@@ -27,7 +27,7 @@ plot(ema50, "EMA 50", color = color.new(color.orange, 0))
 
 n(x) => na(x) ? "null" : str.tostring(x, "#.########")
 
-msg = '{"secret":"' + secret + '","type":"bar","symbol":"' + syminfo.tickerid + '","tf":"' + timeframe.period +
+msg = '{"secret":"' + secret + '","type":"bar","symbol":"' + syminfo.prefix + ':' + syminfo.ticker + '","tf":"' + timeframe.period +
       '","t":' + str.tostring(math.floor(time / 1000)) +
       ',"o":' + n(open) + ',"h":' + n(high) + ',"l":' + n(low) + ',"c":' + n(close) + ',"v":' + n(volume) +
       ',"ema20":' + n(ema20) + ',"ema50":' + n(ema50) + ',"atr":' + n(atr14) + ',"rsi":' + n(rsi14) +
